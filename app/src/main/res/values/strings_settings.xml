@@ -245,4 +245,27 @@
     <string name="settings_tmdb_phone_done">Sent. The TV checks the key now. You can close this page.</string>
     <!-- Under the phone QR code: Android lets a browser reach a device at home only with the Nearby devices permission. -->
     <string name="settings_tmdb_phone_nearby">Page does not open? On your phone, allow Nearby devices for the browser: Settings › Apps › the browser › Permissions.</string>
+    <!-- Settings › Servers: the kind of address in use, and Test connection (%1$s: the server's name; %1$d: milliseconds;
+         in _tls and _failed, %1$s is a failure's own name, such as SSLHandshakeException or HTTP 503; in _plex_tv, it is
+         the app's own text for the failure). -->
+    <string name="settings_server_test">Test connection</string>
+    <string name="settings_server_local">Local</string>
+    <string name="settings_server_remote">Remote</string>
+    <string name="settings_server_relay">Relay (not used)</string>
+    <string name="settings_server_not_checked">Not checked yet</string>
+    <string name="settings_server_test_title">Connection to %1$s</string>
+    <string name="settings_server_test_help">Each address that plex.tv gives for this server, and what happened there.</string>
+    <string name="settings_server_testing">Testing…</string>
+    <string name="settings_server_test_again">Test again</string>
+    <string name="settings_server_test_answered">Answered in %1$d ms</string>
+    <string name="settings_server_test_other_server">Another Plex server answered</string>
+    <string name="settings_server_test_no_answer">No answer in time</string>
+    <string name="settings_server_test_refused">Connection refused</string>
+    <string name="settings_server_test_no_dns">Name not found (DNS)</string>
+    <string name="settings_server_test_tls">Secure connection failed (%1$s)</string>
+    <string name="settings_server_test_failed">Failed (%1$s)</string>
+    <string name="settings_server_test_no_sign_in">Sign in to Plex to test the connection.</string>
+    <string name="settings_server_test_not_listed">plex.tv does not list this server for your account.</string>
+    <string name="settings_server_test_plex_tv">Could not get the addresses from plex.tv: %1$s</string>
+    <string name="settings_server_test_none">plex.tv gives no address for this server.</string>
 </resources>

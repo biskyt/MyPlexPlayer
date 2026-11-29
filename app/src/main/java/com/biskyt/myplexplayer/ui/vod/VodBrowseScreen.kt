@@ -167,7 +167,7 @@ class VodBrowseViewModel(
 
     /** A pill, and its choices' title. */
     enum class Pick(
-        @StringRes val title: Int
+        @param:StringRes val title: Int
     ) {
         CATEGORY(R.string.vod_pick_category),
         SHOW(R.string.vod_pick_filter),

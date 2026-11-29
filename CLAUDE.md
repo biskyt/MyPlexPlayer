@@ -468,15 +468,42 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
       rows (`pictureAt`, `infoAt`), and `reveal` brings the option on screen first.
     - `BoardActionsPanel` keeps its `OptionFocus` outside the panel's content, as the question takes the options'
       place. A `Confirmed` option chosen calls `OptionFocus.asking` (this app's own), so Back or "Keep it" on its
-      question focuses it again, also after a tap.
+      question focuses it again, also after a tap. Since 1.23.0, the shared `OptionFocus.choose` replaces `asking`.
     - This app's own, from its review: the `more` slot is in a Column that notes its focus. A new or renamed option
       then does not take the focus back from it (Search's recording options). The system bars stay hidden with the
       TV's layout on a touch screen (its canvas is as wide as the window), and "Full screen" shows only where it
       works. Both sent to MyTVPlayer, with LiveScreen's `restoreFocusPending` cleared on any key (not changed here).
+      MyTVPlayer 1.43.1 has all three, and 1.23.0 takes them.
     - LiveScreen: a key in the categories clears `restoreFocusPending`, as MyTVPlayer has it.
     - Left out: core's `Base64s.kt` (core here does not use `java.util.Base64`), the Google Drive and Xtream catch-up
       parts, and `HideCategoryUiTest`'s new case (this app has no Hide category: one Live TV category for each
       server). 1.42.0's SmokeTest fix (`521ede6`) was here already (1.21.3).
+  - In 1.23.0: 1.43.1 (`7d80a45`; merge `5794a11`) and 1.43.2 (`6552f34`; merge `eccc0ff`), MyTVPlayer's answer to
+    this app's review of 1.42.0 and 1.43.0.
+    - Taken as MyTVPlayer has it: `rememberOptionFocus(used)` and `OptionFocus.Follow(labels, reveal)` are apart, and
+      the public `OptionFocus.choose(labels, i)` makes `Follow` run again. `focus` is private. `followedRow` finds the
+      option again only for new labels, and only the followed row reads the link. ItemActions.kt is MyTVPlayer's again,
+      apart from this app's `Cycle`, `Confirmed`, `ConfirmQuestion` and `BoardActionsPanel` parts. `OptionFocusUiTest`
+      has its new case for a tap.
+    - `BoardActionsPanel` (PlexBoardPanel.kt) keeps `rememberOptionFocus` outside the panel's content and calls
+      `Follow` in the options' place. A `Confirmed` option chosen calls `choose` (in place of this app's `asking`).
+      While the focus is in the `more` slot, the panel does not call `Follow`, so a new or renamed option does not
+      take the focus from it.
+    - AppRoot asks `looksLikeTv()` once (`realTv`), for `systemBarsHidden` and `PhoneOrientation`.
+      `barsHiddenOn(playback, fullScreen, tvLayout)` replaces this app's own `LocalFormFactor` check, and
+      `SystemBarsTest` covers it. "Full screen" reads `LocalDeviceFormFactor`. Misc asks `hasHomeRows()` once.
+    - LiveScreen: only a KeyDown in the categories clears `restoreFocusPending`.
+    - PlayerSheets keeps this app's Playback heading, Picture and Playback info rows (`pictureAt`, `infoAt`).
+    - 1.43.2: `keepDebugSymbols` for the four native libraries in `app/build.gradle.kts`. Its HomeScreen line is
+      not the same code here: the episode's description had no safe call already.
+    - This app's own build warnings are fixed too: `@param:StringRes` (as MyTVPlayer has it), unnecessary safe
+      calls in HomeScreen and MovieDetailsScreen, and one `Json` in `RepositoriesTest`. The card queries select `NULL`
+      for `VodCard`'s grid-only fields (`CARD_EXTRAS` in Daos.kt), so that Room maps each column.
+    - FakePlex answers an image that a test did not give with 404, as a server does. Its empty picture made
+      Robolectric print "Failed to create image decoder" (TopBarScreensUiTest's film art).
+    - This app's own (the owner, 2026-11-29): every sync waits for the address check, "Test connection" in
+      Settings › Servers, and the address kind ("Local" or "Remote") on each server's row. See **The server's
+      address**.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
@@ -689,15 +716,16 @@ See also:
     (`VodRepository.addNew`), with no sync.
   - The look runs when the app comes to the front, and every 15 minutes while it stays open
     (`MainActivity.LOOK_AGAIN_MS`).
-- **The server's address** (the owner, 2026-11-29, 1.22.1): `PlexAccount.connect` tries every address at once,
-  but never Plex's relay (not asked for, and filtered out). A home address that answers wins (`LOCAL_TIMEOUT_MS`,
-  2 s). An outside address is used only when no home address answers (`CONNECT_TIMEOUT_MS`).
+- **The server's address** (the owner, 2026-11-29, 1.22.1): `PlexAccount.connection` tries every address at once,
+  but never Plex's relay (not asked for, and filtered out). A local (home) address that answers wins (`LOCAL_TIMEOUT_MS`,
+  2 s). A remote (outside) address is used only when no local address answers (`CONNECT_TIMEOUT_MS`).
   - The address is found again once for each server each time the app starts, not on a return to the front: a TV
     moves only when it is off (the owner, 2026-11-29). A phone that moves while the app stays in memory keeps its old
-    address until the app starts again. A check cut short (the app sent to the back) runs at the next return.
-    `MainActivity.onStart` calls `PlexSources.checkAddressOnce` before the look, which
-    calls `reconnect` within 10 s: home first, also when the saved
-    outside address still answers. Only the address and token are saved (`setAddress`), and only when they changed.
+    address until the app starts again. A check that did not finish runs again at the next call (see below).
+    The app's first look (`SyncManager.refreshPlayState`, from `MainActivity.onStart`) calls
+    `PlexSources.checkAddressOnce`, which calls `reconnect` within 10 s: home first, also when the saved
+    outside address still answers. Only the address, its token and its kind are saved (`setAddress`), and only when
+    they changed.
     With no sign-in or no plex.tv, the old address stays. No network-change listener. A sync that was running at the
     old address can still save pictures there: the next full sync puts them right.
   - Saved pictures hold the server's address (and its token). A new address (`reconnect`, `addServers`) moves them in
@@ -705,6 +733,34 @@ See also:
     and channel logos. Only an address's start changes. The launcher's pictures follow from those rows. A new saved
     picture column needs its own query there. Limits: the token in each picture stays as it was (a full sync writes
     them again), and pictures already in memory (cast photos, Discover's) keep the old address until the app restarts.
+  - Every sync waits for the check first (1.23.0, the owner, 2026-11-29: away from home, a sync that started before
+    the check used the old address). `SyncManager` gets `PlexSources.checkAddressOnce` as `checkAddress`. Its
+    `checkFirst` calls it for the source in use before `refreshNow` (also `refreshAllNow` and `refresh`),
+    `refreshVod` and the look (`refreshPlayState`, also from `HomeRowsWorker`) take the sync lock. So the first check
+    (up to 10 s of network) never holds that lock, and the work reads the source after the check. One lock for each
+    source (`addressLocks`): a second caller waits for the check that runs.
+  - A check is noted as done (`addressChecked`) only when `checkAddress` gives true and the app was shown when the
+    check started (`PlexSources.appShown`, set in `MainActivity.onStart`). `checkAddress` gives true only when
+    `reconnect` found the server and saved or confirmed its address. So these run again at the next call: a failure,
+    a time-out, no sign-in, a check cut short (the app sent to the back), and a check for `RefreshWorker` or
+    `HomeRowsWorker` while the app's process runs in the background (the worker's sync still uses the address it
+    found). A backup restore forgets every check (`forgetAddressChecks`). `AddressCheckTest` covers this.
+  - The kind of the saved address (`playlist.addressKind`, database version 18: `LOCAL` or `REMOTE`, null when not
+    checked yet) is saved with the address (`setAddress`, `addServers`, both through `PlaylistEntity.at`). It comes
+    from `PlexAccount.connection` (1.23.0 deleted `connect`, which only tests used). It is not in a backup
+    (`@Transient`). Settings › Servers shows it on the server's row: "Local", "Remote" or "Not checked yet"
+    (`addressKindLabel`).
+  - "Test connection" on each server's row in Settings › Servers asks plex.tv for the server's addresses and tries
+    each as `connection` does (`PlexAccount.probe`, `PlexSources.testConnection`). The panel (`ConnectionTestPanel.kt`,
+    a `BoardPanel`, a sheet on a phone) lists each address with no token: its kind ("Local", "Remote" or "Relay (not
+    used)") and what happened. The outcomes are core's `PlexProbe.Outcome`: answered in N ms, another server
+    answered, no answer in time, refused, name not found (DNS), secure connection failed, or another failure with its
+    exception's class name or HTTP status. `probeFailure` names a reply by `PlexException.reason` (the HTTP status),
+    and a failure with no reply by the first known exception in the whole cause chain. `connection` and `probe` share
+    `addresses` (the same order; the relays split off before each address is taken once) and `tryAddress`, so both
+    give the same answer. Each address's row is information,
+    not a button (`quietFocus`). When plex.tv fails, the panel shows the failure's `userMessage`, with no address or
+    token (another exception: only its class name).
 - **Plex Live TV** (0.4.0, `data/PlexLive.kt`): channels sync with the server (`PlaylistRepository.syncChannels`), each
   with a stable id from its key (`plexChannelId`, so favourites stay) and the key in `providerEpgId`. The guide is
   saved as the server's own guide source (`EpgRepository.savePlexGuide`, url `plex:<id>`), with why it last failed,

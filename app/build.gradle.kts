@@ -15,8 +15,8 @@ android {
         applicationId = "com.biskyt.myplexplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 115
-        versionName = "1.22.1"
+        versionCode = 116
+        versionName = "1.23.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -75,6 +75,16 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+    }
+
+    // These libraries' native code (FFmpeg, DataStore, graphics) comes stripped already. Without an NDK (CI, the release
+    // runner) AGP cannot strip it again and warns: keep it as it is, which gives the same APK. Only these: another
+    // library's code still gets the warning if it cannot be stripped.
+    packaging {
+        jniLibs {
+            keepDebugSymbols += listOf("libac3enc.so", "libandroidx.graphics.path.so", "libdatastore_shared_counter.so", "libffmpegJNI.so")
+                .map { "**/$it" }
+        }
     }
 
     // Room's exported schemas, so migration tests can open old database versions.

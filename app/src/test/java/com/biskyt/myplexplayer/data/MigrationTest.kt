@@ -327,4 +327,22 @@ class MigrationTest {
             }
         }
     }
+
+    @Test
+    fun `version 17 to 18 keeps Plex servers, the kind of their address unknown until the next check`() {
+        helper.createDatabase("migration-test-18", 17).use { db ->
+            db.execSQL(
+                "INSERT INTO playlist (id, name, kind, server, password, lastSyncAt, machineId) " +
+                    "VALUES (1, 'Home Plex', 'plex', 'http://192.168.1.2:32400', 'token', 5, 'MACHINE')"
+            )
+        }
+        helper.runMigrationsAndValidate("migration-test-18", 18, true).use { db ->
+            db.query("SELECT name, server, addressKind FROM playlist WHERE id = 1").use { c ->
+                c.moveToFirst()
+                assertEquals("Home Plex", c.getString(0))
+                assertEquals("http://192.168.1.2:32400", c.getString(1))
+                assertTrue(c.isNull(2))
+            }
+        }
+    }
 }

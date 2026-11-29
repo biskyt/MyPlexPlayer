@@ -2,6 +2,7 @@ package com.biskyt.myplexplayer.ui.settings
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performSemanticsAction
@@ -26,7 +27,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Settings › Playlists: Update now shows how the update is going, then how it went. */
+/** Settings › Servers: Update now shows how the update is going, then how it went; Test connection; the address kind. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class, qualifiers = "+w960dp-h540dp-tvdpi")
 class PlaylistsScreenTest {
@@ -75,5 +76,17 @@ class PlaylistsScreenTest {
         waitFor("Home Plex updated, but its TV guide couldn't be loaded")
         // And on the server's row, till its guide loads.
         waitFor("TV guide not loaded: Server returned error 500")
+    }
+
+    @Test
+    fun `the server's row says which kind of address is in use, and Test connection says what happened at each`() {
+        compose.setContent { MyPlexTheme { NavHost(remember { navigators.new(Screen.Playlists) }) { ScreenContent(it) } } }
+        waitFor("Plex · Local · ")
+        compose.onNode(hasText("Test connection") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Connection to Home Plex")
+        waitFor("Local · Answered in ")
+        waitFor(plex.url)
+        // An address's row is information, not a button.
+        compose.onAllNodes(hasText("Local · Answered in ", substring = true) and hasClickAction()).assertCountEquals(0)
     }
 }

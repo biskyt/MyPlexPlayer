@@ -2,6 +2,12 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.23.0
+- The app checks your server's address before each update.
+- Settings › Servers can test the connection to your server.
+- Settings › Servers shows whether the app uses a local or remote address.
+- Options panels and the player's More menu do less work as you move.
+
 ## 1.22.1
 - The app finds your server again when it opens away from home.
 - At home, the app always uses your server's home address.

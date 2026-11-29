@@ -99,6 +99,7 @@ class PlexSourcesTest {
         assertEquals("Home Plex", source.name)
         assertEquals(fake.url, source.server)
         assertEquals("the server's own token, not the account's", FakePlex.SERVER_TOKEN, source.password)
+        assertEquals("a local address", "LOCAL", source.addressKind)
         assertEquals(source.id, settings.current().activePlaylistId)
         assertEquals(FakePlex.ACCOUNT_TOKEN, settings.plexToken())
 
@@ -268,6 +269,7 @@ class PlexSourcesTest {
     @Test
     fun `the address is found again once in each run of the app`() = runBlocking {
         plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        plex.appShown = true // as after MainActivity.onStart: only then does a check count
         val source = homePlex()
         val gone = "http://127.0.0.1:9"
         plex.checkAddressOnce(source.id)

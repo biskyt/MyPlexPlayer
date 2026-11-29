@@ -5,6 +5,7 @@ import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 const val KIND_PLEX = "plex"
 
@@ -22,7 +23,12 @@ data class PlaylistEntity(
     val password: String,
     val lastSyncAt: Long = 0,
     /** The server's machine identifier, which stays the same when its address changes. */
-    val machineId: String? = null
+    val machineId: String? = null,
+    /**
+     * The kind of [server], local or remote (the name of core's PlexAddressKind), saved with it by the address check;
+     * null when not known yet. Not in a backup: it belongs to the network the device was on.
+     */
+    @Transient val addressKind: String? = null
 ) {
 
     /** Channels are refreshed in the background when the last download is older than this. */

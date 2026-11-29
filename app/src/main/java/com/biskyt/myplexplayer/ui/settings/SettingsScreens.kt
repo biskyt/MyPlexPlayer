@@ -63,6 +63,7 @@ import com.biskyt.myplexplayer.ui.common.cycle
 import com.biskyt.myplexplayer.ui.common.displayLanguage
 import com.biskyt.myplexplayer.ui.common.nativeLanguageName
 import com.biskyt.myplexplayer.ui.common.rememberFirstFocus
+import com.biskyt.myplexplayer.ui.theme.LocalDeviceFormFactor
 import com.biskyt.myplexplayer.ui.theme.LocalFormFactor
 import com.biskyt.myplexplayer.ui.theme.findsTv
 import java.util.Locale
@@ -91,7 +92,7 @@ fun SettingsPage(title: String, content: LazyListScope.() -> Unit) {
 fun SettingsScreen() {
     val nav = LocalNavigator.current
     val pid = LocalContext.current.container.settings.settings.collectAsState(initial = null).value?.activePlaylistId ?: 0
-    AskToShowLauncherRows()
+    AskToShowLauncherRows(hasHomeRows())
     SettingsPage(stringResource(R.string.common_settings)) {
         item {
             SettingRow(
@@ -150,8 +151,8 @@ private fun hasHomeRows(): Boolean {
  * Both the main settings list and the Misc page do this, because a row can be made after the user leaves Misc.
  */
 @Composable
-private fun AskToShowLauncherRows() {
-    if (!hasHomeRows()) return
+private fun AskToShowLauncherRows(homeRows: Boolean) {
+    if (!homeRows) return
     val context = LocalContext.current
     val activity = LocalActivity.current
     LaunchedEffect(activity) {
@@ -165,10 +166,9 @@ private fun AskToShowLauncherRows() {
     }
 }
 
-/** "Show on the TV's home screen" (see LauncherSync), off by default: only where it can show them (see hasHomeRows). */
+/** "Show on the TV's home screen" (see LauncherSync), off by default: only where it can show them (the caller checks hasHomeRows). */
 @Composable
 private fun LauncherRow(modifier: Modifier = Modifier) {
-    if (!hasHomeRows()) return
     val vm = appViewModel { SettingsViewModel(it) }
     val s = vm.settings.collectAsState().value ?: return
     SettingRow(stringResource(R.string.settings_launcher), stringResource(R.string.settings_launcher_help), {
@@ -307,8 +307,9 @@ fun PlaybackSettingsScreen() {
 fun MiscSettingsScreen() {
     // The settings first: the rows read them too, and the first one must be there when it asks for the focus.
     appViewModel { SettingsViewModel(it) }.settings.collectAsState().value ?: return
-    AskToShowLauncherRows()
+    // Asked once for the page (it asks the system).
     val homeRows = hasHomeRows()
+    AskToShowLauncherRows(homeRows)
     SettingsPage(stringResource(R.string.settings_misc_title)) {
         // The first row takes the focus: on a phone, the home screen row is not there.
         if (homeRows) item { LauncherRow(rememberFirstFocus(once = true)) }
@@ -382,8 +383,8 @@ fun AppearanceScreen() {
         SettingRow(stringResource(R.string.settings_large_text), stringResource(R.string.settings_large_text_help), {
             vm.update { it.copy(largeText = !it.largeText) }
         }) { Toggle(s.largeText) }
-        // A phone or tablet in its own layout only: a TV, and the TV's layout, have no system bars to hide.
-        if (LocalTouch.current && !LocalFormFactor.current.isTv) {
+        // A phone or tablet with its own layouts only: a TV has no system bars to hide, and the TV's layout hides them.
+        if (LocalTouch.current && !LocalDeviceFormFactor.current.isTv) {
             SettingRow(stringResource(R.string.settings_full_screen), stringResource(R.string.settings_full_screen_help), {
                 vm.update { it.copy(fullScreen = !it.fullScreen) }
             }) { Toggle(s.fullScreen) }

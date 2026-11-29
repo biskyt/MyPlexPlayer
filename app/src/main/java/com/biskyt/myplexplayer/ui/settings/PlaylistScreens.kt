@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +25,7 @@ import androidx.tv.material3.Text
 import com.biskyt.myplexplayer.AppContainer
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
+import com.biskyt.myplexplayer.data.ConnectionTest
 import com.biskyt.myplexplayer.data.GuideError
 import com.biskyt.myplexplayer.data.db.PlaylistEntity
 import com.biskyt.myplexplayer.ui.LocalNavigator
@@ -41,10 +43,14 @@ import com.biskyt.myplexplayer.ui.common.formatDateTime
 import com.biskyt.myplexplayer.ui.common.rememberFirstFocus
 import com.biskyt.myplexplayer.ui.theme.LocalAccent
 import com.biskyt.myplexplayer.ui.theme.Palette
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** A server's Test connection: its [id] and [name], and what it found ([result], null while it runs). */
+data class ServerTest(val id: Long, val name: String, val result: ConnectionTest? = null)
 
 class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     val state = combine(c.playlists.observePlaylists(), c.settings.settings) { list, s -> list to s.activePlaylistId }
@@ -63,6 +69,24 @@ class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     fun remove(p: PlaylistEntity, onRemoved: (Boolean) -> Unit) = viewModelScope.launch {
         c.playlists.delete(p.id)
         onRemoved(c.playlists.allIds().isNotEmpty())
+    }
+
+    /** The Test connection that shows; null: none. */
+    var testing by mutableStateOf<ServerTest?>(null)
+        private set
+    private var testJob: Job? = null
+
+    /** Tries each address of server [id] ([name]) (see PlexSources.testConnection), and shows what happened at each. */
+    fun testConnection(id: Long, name: String) {
+        testJob?.cancel()
+        val running = ServerTest(id, name)
+        testing = running
+        testJob = viewModelScope.launch { testing = running.copy(result = c.plex.testConnection(id)) }
+    }
+
+    fun closeTest() {
+        testJob?.cancel()
+        testing = null
     }
 
     private val work = WorkRunner(c.appScope, viewModelScope, c.sync.state)
@@ -148,6 +172,7 @@ fun PlaylistsScreen() {
             }) {
                 // Only the source in use is updated (see SyncManager).
                 if (isActive) PillButton(stringResource(R.string.settings_playlist_update_now), { vm.update(p) })
+                PillButton(stringResource(R.string.settings_server_test), { vm.testConnection(p.id, p.name) })
                 // A Plex server has nothing to type in (its address and token come from the account): only removing.
                 PillButton(stringResource(R.string.common_remove), { vm.remove(p) { any -> if (!any) nav.reset(Screen.Welcome) } })
             }
@@ -162,11 +187,13 @@ fun PlaylistsScreen() {
         }
         item { Muted(stringResource(R.string.settings_playlist_select_hint), maxLines = touchLines(1, 3)) }
     }
+    vm.testing?.let { t -> ConnectionTestPanel(t.name, t.result, { vm.testConnection(t.id, t.name) }, vm::closeTest) }
 }
 
+@Composable
 private fun playlistDetails(p: PlaylistEntity): String {
-    val parts = mutableListOf("Plex")
-    if (p.lastSyncAt > 0) parts += appString(R.string.common_updated_at, formatDateTime(p.lastSyncAt))
+    val parts = mutableListOf("Plex", addressKindLabel(addressKindOf(p)))
+    if (p.lastSyncAt > 0) parts += stringResource(R.string.common_updated_at, formatDateTime(p.lastSyncAt))
     return parts.joinToString(" · ")
 }
 

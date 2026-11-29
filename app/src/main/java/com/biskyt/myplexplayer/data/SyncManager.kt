@@ -40,7 +40,7 @@ sealed interface SyncState {
     data class Vod(val playlist: String, val loaded: Int) : SyncState
 
     /** [message] is worked out when shown, so it's in the language shown then. */
-    data class Failed(val error: Throwable, @StringRes val fallback: Int) : SyncState {
+    data class Failed(val error: Throwable, @param:StringRes val fallback: Int) : SyncState {
         val message: String get() = userMessage(error) ?: appString(fallback)
     }
 }
@@ -55,7 +55,12 @@ class SyncManager(
     private val playlists: PlaylistRepository,
     private val vod: VodRepository,
     private val epg: EpgRepository,
-    private val settings: SettingsRepository
+    private val settings: SettingsRepository,
+    /**
+     * Finds a source's address again, once in each run of the app ([PlexSources.checkAddressOnce]): every sync and every
+     * look waits for it first (see checkFirst), so that it reads the source's address after the check, not before.
+     */
+    private val checkAddress: suspend (playlistId: Long) -> Unit = {}
 ) {
     private val mutex = Mutex()
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
@@ -94,8 +99,18 @@ class SyncManager(
      * [refresh], waiting for it: the outcome is returned (with why its guide couldn't be loaded, if it couldn't), and
      * also shows in [state]. Nothing for a source not in use: it is refreshed when switched to.
      */
-    suspend fun refreshNow(playlistId: Long): Result<String?> = attempt(R.string.data_refresh_failed) {
-        ifInUse(playlistId) { refreshSource(playlistId) }
+    suspend fun refreshNow(playlistId: Long): Result<String?> {
+        checkFirst(playlistId)
+        return attempt(R.string.data_refresh_failed) { ifInUse(playlistId) { refreshSource(playlistId) } }
+    }
+
+    /**
+     * The address check ([checkAddress]) for the source in use, before a sync takes [mutex]: the first check waits up
+     * to 10 s for the network, and the lock must not stop other work for that time. The sync then reads the source,
+     * and its address, after the check. After the first check, this does nothing.
+     */
+    private suspend fun checkFirst(playlistId: Long) {
+        if (settings.current().activePlaylistId == playlistId) checkAddress(playlistId)
     }
 
     /**
@@ -154,16 +169,19 @@ class SyncManager(
     suspend fun refreshPlayState(playlistId: Long, syncIfDue: Boolean, whileOpen: Boolean = false): Job? {
         // Not while new titles sync (they set the time of this look), nor alongside other work.
         placing?.takeIf { it.isActive }?.let { return it }
-        if (!mutex.tryLock()) return null
         return try {
-            look(playlistId, syncIfDue, whileOpen)
+            checkFirst(playlistId)
+            if (!mutex.tryLock()) return null
+            try {
+                look(playlistId, syncIfDue, whileOpen)
+            } finally {
+                mutex.unlock()
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Play state not brought in; next time", e)
             null
-        } finally {
-            mutex.unlock()
         }
     }
 
@@ -189,6 +207,7 @@ class SyncManager(
 
     /** Only movies and series (after their categories change; [markSynced] false: for new titles, see [refreshPlayState]). */
     fun refreshVod(playlistId: Long, markSynced: Boolean = true): Job = scope.launch {
+        checkFirst(playlistId)
         guarded(R.string.data_vod_failed) { ifInUse(playlistId) { syncVod(playlistId, markSynced) } }
     }
 
