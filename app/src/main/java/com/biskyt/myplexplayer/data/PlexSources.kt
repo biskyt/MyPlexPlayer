@@ -173,8 +173,25 @@ class PlexSources(
         return moved
     }
 
+    /** The sources that [checkAddressOnce] checked in this run of the app. */
+    private val addressChecked = ConcurrentHashMap.newKeySet<Long>()
+
     /**
-     * When the app opens: source [id] gets its best address again ([reconnect]), as the network can be another one
+     * [checkAddress], once for each source in each run of the app: the device does not move while the app runs (the
+     * owner, 2026-11-29), so a return to the front costs nothing. A server switched to later is checked at the next one.
+     */
+    suspend fun checkAddressOnce(id: Long) {
+        if (!addressChecked.add(id)) return
+        try {
+            checkAddress(id)
+        } catch (e: CancellationException) {
+            addressChecked.remove(id) // the app went to the back before the check ended: the next start checks
+            throw e
+        }
+    }
+
+    /**
+     * When the app starts: source [id] gets its best address again ([reconnect]), as the network can be another one
      * now. A home address that answers always comes first, and an outside one only when none does (the owner,
      * 2026-11-29): an outside address kept from a trip is not kept at home. With no sign-in, or with plex.tv out of
      * reach, the old address stays.

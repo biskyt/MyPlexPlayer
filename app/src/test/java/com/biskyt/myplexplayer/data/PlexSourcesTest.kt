@@ -17,10 +17,12 @@ import com.biskyt.myplexplayer.data.db.VOD_MOVIE
 import com.biskyt.myplexplayer.data.db.WatchProgressEntity
 import com.biskyt.myplexplayer.testutil.FakePlex
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -261,6 +263,32 @@ class PlexSourcesTest {
         } finally {
             outside.shutdown()
         }
+    }
+
+    @Test
+    fun `the address is found again once in each run of the app`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        val source = homePlex()
+        val gone = "http://127.0.0.1:9"
+        plex.checkAddressOnce(source.id)
+        assertEquals(fake.url, homePlex().server)
+        // Back at the front: no new search, although the saved address changed meanwhile.
+        db.playlists().upsert(homePlex().copy(server = gone))
+        plex.checkAddressOnce(source.id)
+        assertEquals(gone, homePlex().server)
+    }
+
+    @Test
+    fun `a check cut short by the app going to the back runs again at the next start`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        val source = homePlex()
+        val gone = "http://127.0.0.1:9"
+        db.playlists().upsert(source.copy(server = gone))
+        // It stops at its first read, as onStop cancels the look.
+        launch(start = CoroutineStart.UNDISPATCHED) { plex.checkAddressOnce(source.id) }.apply { cancel() }.join()
+        assertEquals(gone, homePlex().server)
+        plex.checkAddressOnce(source.id)
+        assertEquals(fake.url, homePlex().server)
     }
 
     @Test

@@ -692,8 +692,11 @@ See also:
 - **The server's address** (the owner, 2026-11-29, 1.22.1): `PlexAccount.connect` tries every address at once,
   but never Plex's relay (not asked for, and filtered out). A home address that answers wins (`LOCAL_TIMEOUT_MS`,
   2 s). An outside address is used only when no home address answers (`CONNECT_TIMEOUT_MS`).
-  - The address is found again only when the app opens or comes back to the front (`MainActivity.onStart` calls
-    `PlexSources.checkAddress` before the look, which calls `reconnect`, within 10 s): home first, also when the saved
+  - The address is found again once for each server each time the app starts, not on a return to the front: a TV
+    moves only when it is off (the owner, 2026-11-29). A phone that moves while the app stays in memory keeps its old
+    address until the app starts again. A check cut short (the app sent to the back) runs at the next return.
+    `MainActivity.onStart` calls `PlexSources.checkAddressOnce` before the look, which
+    calls `reconnect` within 10 s: home first, also when the saved
     outside address still answers. Only the address and token are saved (`setAddress`), and only when they changed.
     With no sign-in or no plex.tv, the old address stays. No network-change listener. A sync that was running at the
     old address can still save pictures there: the next full sync puts them right.
