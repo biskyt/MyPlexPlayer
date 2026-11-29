@@ -689,6 +689,22 @@ See also:
     (`VodRepository.addNew`), with no sync.
   - The look runs when the app comes to the front, and every 15 minutes while it stays open
     (`MainActivity.LOOK_AGAIN_MS`).
+- **The server's address** (the owner, 2026-11-29, 1.22.1): `PlexAccount.connect` tries every address at once,
+  but never Plex's relay (not asked for, and filtered out). A home address that answers wins (`LOCAL_TIMEOUT_MS`,
+  2 s). An outside address is used only when no home address answers (`CONNECT_TIMEOUT_MS`).
+  - The address is found again once for each server each time the app starts, not on a return to the front: a TV
+    moves only when it is off (the owner, 2026-11-29). A phone that moves while the app stays in memory keeps its old
+    address until the app starts again. A check cut short (the app sent to the back) runs at the next return.
+    `MainActivity.onStart` calls `PlexSources.checkAddressOnce` before the look, which
+    calls `reconnect` within 10 s: home first, also when the saved
+    outside address still answers. Only the address and token are saved (`setAddress`), and only when they changed.
+    With no sign-in or no plex.tv, the old address stays. No network-change listener. A sync that was running at the
+    old address can still save pictures there: the next full sync puts them right.
+  - Saved pictures hold the server's address (and its token). A new address (`reconnect`, `addServers`) moves them in
+    the same transaction (`movePictures`): movie posters and art, series covers and art, Continue watching's pictures
+    and channel logos. Only an address's start changes. The launcher's pictures follow from those rows. A new saved
+    picture column needs its own query there. Limits: the token in each picture stays as it was (a full sync writes
+    them again), and pictures already in memory (cast photos, Discover's) keep the old address until the app restarts.
 - **Plex Live TV** (0.4.0, `data/PlexLive.kt`): channels sync with the server (`PlaylistRepository.syncChannels`), each
   with a stable id from its key (`plexChannelId`, so favourites stay) and the key in `providerEpgId`. The guide is
   saved as the server's own guide source (`EpgRepository.savePlexGuide`, url `plex:<id>`), with why it last failed,

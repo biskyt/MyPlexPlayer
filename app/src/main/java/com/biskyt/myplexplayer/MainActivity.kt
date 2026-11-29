@@ -87,13 +87,18 @@ class MainActivity : ComponentActivity() {
     // Back in the app, from another app or opened again: what played elsewhere meanwhile (another Plex app), and what
     // was added to the server, shows here. The first start is the app opening (or this screen made again), which
     // starts a sync if one is due. While the app stays open, the server is asked again every so often.
+    // First, once each time the app starts, the server in use gets its best address again: its home address if it
+    // answers, else an outside one (the app can start away from home, or at home after a trip). Not on a return to the
+    // front or a network change: a TV moves only when it is off (the owner, 2026-11-29).
     override fun onStart() {
         super.onStart()
         val syncIfDue = started
         started = true
         val c = container
         lookAgain = c.appScope.launch {
-            c.sync.refreshPlayState(c.settings.current().activePlaylistId, syncIfDue)
+            val id = c.settings.current().activePlaylistId
+            c.plex.checkAddressOnce(id)
+            c.sync.refreshPlayState(id, syncIfDue)
             while (true) {
                 delay(LOOK_AGAIN_MS)
                 c.sync.refreshPlayState(c.settings.current().activePlaylistId, syncIfDue = false, whileOpen = true)

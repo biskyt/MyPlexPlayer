@@ -119,7 +119,8 @@ class PlexAccountTest {
         assertEquals(listOf("TOKEN0", "TOKEN1"), servers.map { it.accessToken })
         assertEquals(listOf(true, false, true), servers[0].connections.map { it.local || it.relay })
         val url = plexTv.takeRequest().requestUrl!!
-        assertEquals(listOf("1", "1", "1"), listOf("includeHttps", "includeRelay", "includeIPv6").map { url.queryParameter(it) })
+        assertEquals(listOf("1", "1"), listOf("includeHttps", "includeIPv6").map { url.queryParameter(it) })
+        assertNull("no relay addresses: the relay is never used", url.queryParameter("includeRelay"))
     }
 
     @Test
@@ -134,26 +135,30 @@ class PlexAccountTest {
 
     @Test
     fun `the home address wins even when another answers first, and gets the server's token`() = runBlocking {
-        home.enqueue(identity.clone().setBodyDelay(300, TimeUnit.MILLISECONDS))
+        // The outside address answers at once, and the home one a second later: the home one still wins.
+        home.enqueue(identity.clone().setBodyDelay(1_000, TimeUnit.MILLISECONDS))
         outside.enqueue(identity.clone())
-        // A long grace, so a busy test machine can't make the home answer late.
-        val chosen = account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE), homeGraceMs = 5_000)
+        val chosen = account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE))
         assertEquals(PlexServer(uri(home), "server-token"), chosen)
         assertEquals("server-token", home.takeRequest().getHeader("X-Plex-Token"))
     }
 
     @Test
-    fun `an outside address before the relay, and the relay when nothing else answers`() = runBlocking {
+    fun `an outside address when no home one answers, and never the relay`() = runBlocking {
         relay.enqueue(identity.clone())
         outside.enqueue(identity.clone().setBodyDelay(300, TimeUnit.MILLISECONDS))
-        assertEquals(uri(outside), account.connect(server(relay to Kind.RELAY, outside to Kind.OUTSIDE))?.baseUrl)
-
-        relay.enqueue(identity.clone())
         repeat(2) {
             // a shared server's, from outside its home (twice: OkHttp may try again)
             home.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         }
-        assertEquals(uri(relay), account.connect(server(home to Kind.HOME, relay to Kind.RELAY))?.baseUrl)
+        val all = server(home to Kind.HOME, relay to Kind.RELAY, outside to Kind.OUTSIDE)
+        assertEquals(uri(outside), account.connect(all)?.baseUrl)
+
+        // The relay alone answers: no address, as the relay is never used.
+        val gone = fresh().apply { repeat(2) { enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) } }
+        val onlyRelay = fresh().apply { enqueue(identity.clone()) }
+        assertNull(account.connect(server(gone to Kind.HOME, onlyRelay to Kind.RELAY)))
+        assertEquals("the relay is not asked", 0, onlyRelay.requestCount)
     }
 
     @Test
@@ -162,10 +167,14 @@ class PlexAccountTest {
         outside.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) // still waiting
         assertQuick { assertEquals(uri(home), account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE))?.baseUrl) }
 
-        // Away from home: the home address hangs, and the outside one is taken soon after it answers.
+        // Away from home: the home address hangs, and the outside one, which answered first, is taken once the home
+        // one's own, shorter time runs out.
         val away = fresh().apply { enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) }
         val reached = fresh().apply { enqueue(identity.clone()) }
-        assertQuick { assertEquals(uri(reached), account.connect(server(away to Kind.HOME, reached to Kind.OUTSIDE))?.baseUrl) }
+        assertQuick {
+            val chosen = account.connect(server(away to Kind.HOME, reached to Kind.OUTSIDE), localTimeoutMs = 500)
+            assertEquals(uri(reached), chosen?.baseUrl)
+        }
 
         // An address that sends its headers and then stalls is cut off too (the home one, slow, answers once it's stalled).
         val slow = fresh().apply { enqueue(identity.clone().setHeadersDelay(300, TimeUnit.MILLISECONDS)) }
