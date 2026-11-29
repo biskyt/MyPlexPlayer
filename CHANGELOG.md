@@ -2,6 +2,12 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.22.1
+- The app finds your server again when it opens away from home.
+- At home, the app always uses your server's home address.
+- The app no longer uses Plex's slow relay.
+- Posters and pictures show at once after the server's address changes.
+
 ## 1.22.0
 - The app now runs on Fire TV with Fire OS 6 (Android 7.1).
 - Phones and tablets show the status and navigation bars, except during playback.

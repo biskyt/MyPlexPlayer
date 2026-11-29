@@ -1,6 +1,7 @@
 package com.biskyt.myplexplayer.data
 
 import android.os.Build
+import android.util.Log
 import android.util.LruCache
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
@@ -27,6 +28,7 @@ import com.biskyt.myplexplayer.core.plex.PlexTag
 import com.biskyt.myplexplayer.core.plex.PlexType
 import com.biskyt.myplexplayer.core.plex.Score
 import com.biskyt.myplexplayer.core.plex.ageRating
+import com.biskyt.myplexplayer.core.plex.plexAddressPrefix
 import com.biskyt.myplexplayer.core.plex.plexGuidId
 import com.biskyt.myplexplayer.core.plex.scores
 import com.biskyt.myplexplayer.core.plex.titleLinks
@@ -48,11 +50,13 @@ import java.io.IOException
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 
 /**
@@ -134,7 +138,13 @@ class PlexSources(
                         password = address.token.orEmpty(),
                         machineId = resource.clientIdentifier,
                     )
-                if (old == null) playlists.insert(updated) else updated.id.also { playlists.upsert(updated) }
+                if (old == null) {
+                    playlists.insert(updated)
+                } else {
+                    playlists.upsert(updated)
+                    movePictures(old, updated)
+                    updated.id
+                }
             }
         }
         val active = settings.current().activePlaylistId
@@ -143,15 +153,65 @@ class PlexSources(
     }
 
     /**
-     * [p] at a new address, when the one kept no longer answers (the server moved on the home network, or it was
-     * signed in to from elsewhere); null if it can't be found. Needs the account's sign-in.
+     * [p] at a new address, when the one kept no longer answers (the server moved on the home network, or the app
+     * opened away from home); null if it can't be found. Needs the account's sign-in. The saved pictures move to the
+     * new address too (see [movePictures]).
      */
     suspend fun reconnect(p: PlaylistEntity): PlaylistEntity? {
         val token = settings.plexToken() ?: return null
         val account = account()
         val resource = account.servers(token).firstOrNull { it.clientIdentifier == p.machineId } ?: return null
         val server = account.connect(resource) ?: return null
-        return p.copy(server = server.baseUrl, password = server.token.orEmpty()).also { playlists.upsert(it) }
+        val moved = p.copy(server = server.baseUrl, password = server.token.orEmpty())
+        // The same address: nothing to save.
+        if (moved != p) {
+            db.withTransaction {
+                playlists.setAddress(moved.id, moved.server, moved.password)
+                movePictures(p, moved)
+            }
+        }
+        return moved
+    }
+
+    /**
+     * When the app opens: source [id] gets its best address again ([reconnect]), as the network can be another one
+     * now. A home address that answers always comes first, and an outside one only when none does (the owner,
+     * 2026-11-29): an outside address kept from a trip is not kept at home. With no sign-in, or with plex.tv out of
+     * reach, the old address stays.
+     */
+    @Suppress("TooGenericExceptionCaught") // as a sync: whatever goes wrong (a full disk, say) must not end the app
+    suspend fun checkAddress(id: Long) {
+        val p = playlists.get(id)?.takeIf { it.machineId != null } ?: return
+        try {
+            // A slow plex.tv (or a hotel's sign-in page) must not hold up the look after it for long.
+            withTimeoutOrNull(ADDRESS_LIMIT_MS) { reconnect(p) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) { // plex.tv or the server out of reach: the old address stays
+            // Only the kind of failure: a message can hold an address with its token.
+            Log.w(TAG, "Server not found again; the old address stays (${e.javaClass.simpleName})")
+        }
+    }
+
+    /**
+     * [old]'s saved pictures (posters, covers, art, Continue watching's pictures and channel logos: a new saved picture
+     * column needs its query here too) moved to
+     * [updated]'s address, so that they show at once, with no sync: each picture's address starts with the server's.
+     * Only the start of each address changes: its token stays as it is. Call it in the same transaction that saves
+     * [updated].
+     */
+    private suspend fun movePictures(old: PlaylistEntity, updated: PlaylistEntity) {
+        // An old address that is not one (a source from before sign-in) has no pictures to move.
+        val from = runCatching { plexAddressPrefix(old.server) }.getOrNull() ?: return
+        val to = plexAddressPrefix(updated.server) // from connect: always an address
+        if (from == to) return
+        val id = updated.id
+        playlists.moveMoviePosters(id, from, to)
+        playlists.moveMovieArt(id, from, to)
+        playlists.moveSeriesCovers(id, from, to)
+        playlists.moveSeriesArt(id, from, to)
+        playlists.moveProgressImages(id, from, to)
+        playlists.moveChannelLogos(id, from, to)
     }
 
     suspend fun client(p: PlaylistEntity): PlexClient = PlexClient(http, PlexServer(p.server, p.password.ifEmpty { null }), device())
@@ -664,6 +724,10 @@ class PlexSources(
 
     companion object {
         const val PRODUCT = "MyPlexPlayer"
+
+        /** At most this long for the address's search when the app opens (see [checkAddress]). */
+        private const val ADDRESS_LIMIT_MS = 10_000L
+        private const val TAG = "PlexSources"
         private const val PAGE = 200
 
         /** The guide is asked for this much at a time. */

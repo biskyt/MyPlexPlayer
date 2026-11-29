@@ -1,14 +1,11 @@
 package com.biskyt.myplexplayer.core.plex
 
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.selects.onTimeout
-import kotlinx.coroutines.selects.select
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
@@ -44,7 +41,7 @@ data class PlexResource(
     val connections: List<PlexConnection> = emptyList(),
 )
 
-/** One address of a server: on the home network ([local]), from outside, or through Plex's [relay]. */
+/** One address of a server: on the home network ([local]), from outside, or through Plex's [relay] (never used). */
 @Serializable
 data class PlexConnection(val uri: String, val local: Boolean = false, val relay: Boolean = false)
 
@@ -117,47 +114,48 @@ class PlexAccount(
         "GET",
         url("api/v2/resources") {
             addQueryParameter("includeHttps", "1")
-            addQueryParameter("includeRelay", "1")
             addQueryParameter("includeIPv6", "1")
         },
         token
     ).filter { "server" in it.provides.split(',') }
 
     /**
-     * [server] at its best address: every one is tried at once, and the first on the home network to answer wins.
-     * Failing that, the first other one, once home ones have had [homeGraceMs] more; and Plex's relay (slow, and
-     * limited) only when nothing else answers. Null if none answers within [timeoutMs] (the relay took over 6
-     * seconds to fail on the owner's network, and a shared server's home addresses don't answer from outside it).
+     * [server] at its best address. Plex's relay is never used: it is slow and limited, and the owner's server is never
+     * far enough away to need it (the owner, 2026-11-29). Every other address is tried at once:
+     * - The first home address ([PlexConnection.local]) that answers wins at once. A home address gets [localTimeoutMs]:
+     *   on the home network the server answers in milliseconds, and away from home a private address only times out.
+     * - An outside address is used only when no home address answers: the first one to answer, within [timeoutMs].
+     *
+     * Null if no address answers in time (a shared server's home addresses do not answer from outside its home).
      */
-    @OptIn(ExperimentalCoroutinesApi::class) // onTimeout
-    suspend fun connect(
-        server: PlexResource,
-        timeoutMs: Long = CONNECT_TIMEOUT_MS,
-        homeGraceMs: Long = HOME_GRACE_MS,
-    ): PlexServer? = coroutineScope {
-        // Its own dispatcher: probes aren't queued behind other calls to the same host.
-        val quick = http.newBuilder().dispatcher(Dispatcher()).callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
-        val answered = Channel<PlexConnection>(Channel.UNLIMITED)
-        val probes = server.connections.distinctBy { it.uri }.map { connection ->
-            launch { if (isServer(quick, connection.uri, server)) answered.send(connection) }
+    suspend fun connect(server: PlexResource, timeoutMs: Long = CONNECT_TIMEOUT_MS, localTimeoutMs: Long = LOCAL_TIMEOUT_MS): PlexServer? =
+        coroutineScope {
+            // Its own dispatcher: probes are not queued behind other calls to the same host.
+            val dispatcher = Dispatcher()
+            fun probe(connections: List<PlexConnection>, waitMs: Long): Channel<PlexConnection> {
+                val quick = http.newBuilder().dispatcher(dispatcher).callTimeout(waitMs, TimeUnit.MILLISECONDS).build()
+                val answered = Channel<PlexConnection>(Channel.UNLIMITED)
+                val probes = connections.map { connection ->
+                    launch { if (isServer(quick, connection.uri, server)) answered.send(connection) }
+                }
+                launch {
+                    probes.joinAll()
+                    answered.close()
+                }
+                return answered
+            }
+            val (home, outside) = server.connections.filterNot { it.relay }.distinctBy { it.uri }.partition { it.local }
+            val homeAnswers = probe(home, localTimeoutMs)
+            val outsideAnswers = probe(outside, timeoutMs)
+            // An outside address only once every home one has failed: an outside answer that came first waits in its channel.
+            val best = try {
+                homeAnswers.receiveCatching().getOrNull() ?: outsideAnswers.receiveCatching().getOrNull()
+            } finally {
+                coroutineContext.cancelChildren() // cancels the calls still waiting
+                dispatcher.executorService.shutdown() // its threads end once those calls do, also after a cancel
+            }
+            best?.let { PlexServer(it.uri, server.accessToken) }
         }
-        launch {
-            probes.joinAll()
-            answered.close()
-        }
-        var best: PlexConnection? = null
-        var graceEnds: Long? = null // once an outside address has answered
-        while (best == null || rank(best) > 0) { // a home address: nothing beats it, so don't wait for the rest
-            val next = select<PlexConnection?> {
-                answered.onReceiveCatching { it.getOrNull() }
-                graceEnds?.let { onTimeout(maxOf(0, it - System.nanoTime()) / NANOS_PER_MS) { null } }
-            } ?: break
-            if (best == null || rank(next) < rank(best)) best = next
-            if (graceEnds == null && rank(next) == 1) graceEnds = System.nanoTime() + homeGraceMs * NANOS_PER_MS
-        }
-        coroutineContext.cancelChildren() // cancels the calls still waiting
-        best?.let { PlexServer(it.uri, server.accessToken) }
-    }
 
     /**
      * The account's ([token]) favourite Live TV channels, kept by Plex's guide service rather than a server (as
@@ -217,12 +215,6 @@ class PlexAccount(
         token
     ).container.items.firstOrNull()?.toTitle()
 
-    private fun rank(connection: PlexConnection): Int = when {
-        connection.relay -> 2
-        connection.local -> 0
-        else -> 1
-    }
-
     /**
      * Whether [uri] is [server]: its /identity gives the machine identifier plex.tv listed it under (the same on
      * the owner's server). Another server can answer at an address, such as a shared server's home address on
@@ -252,10 +244,10 @@ class PlexAccount(
         private val PROVIDER_HEADER = "X-Plex-Provider-Version" to "5.1"
         private val JSON = "application/json".toMediaType()
 
+        /** How long an outside address has to answer. */
         const val CONNECT_TIMEOUT_MS = 6_000L
 
-        /** After an outside address answers, how long a home one still has. */
-        const val HOME_GRACE_MS = 500L
-        private const val NANOS_PER_MS = 1_000_000L
+        /** How long a home address has to answer: on the home network, the server answers in milliseconds. */
+        const val LOCAL_TIMEOUT_MS = 2_000L
     }
 }

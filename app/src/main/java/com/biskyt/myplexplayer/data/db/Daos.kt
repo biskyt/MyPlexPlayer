@@ -24,6 +24,10 @@ interface PlaylistDao {
     @Query("UPDATE playlist SET lastSyncAt = :at WHERE id = :id")
     suspend fun setLastSync(id: Long, at: Long)
 
+    // Only the address and its token: a sync or a rename that ends meanwhile keeps what it wrote.
+    @Query("UPDATE playlist SET server = :server, password = :password WHERE id = :id")
+    suspend fun setAddress(id: Long, server: String, password: String)
+
     /** When source [id] last synced (0: never; null: no such source). */
     @Query("SELECT lastSyncAt FROM playlist WHERE id = :id")
     fun observeLastSync(id: Long): Flow<Long?>
@@ -39,6 +43,44 @@ interface PlaylistDao {
 
     @Query("DELETE FROM playlist WHERE id = :id")
     suspend fun delete(id: Long)
+
+    // A Plex source's saved pictures, moved from the server address :old to :new (see PlexSources.movePictures): only an
+    // address that starts with :old changes, and only its start.
+    @Query(
+        "UPDATE movie SET posterUrl = :new || substr(posterUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(posterUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveMoviePosters(pid: Long, old: String, new: String)
+
+    @Query(
+        "UPDATE movie SET artUrl = :new || substr(artUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(artUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveMovieArt(pid: Long, old: String, new: String)
+
+    @Query(
+        "UPDATE series SET coverUrl = :new || substr(coverUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(coverUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveSeriesCovers(pid: Long, old: String, new: String)
+
+    @Query(
+        "UPDATE series SET artUrl = :new || substr(artUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(artUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveSeriesArt(pid: Long, old: String, new: String)
+
+    @Query(
+        "UPDATE watch_progress SET imageUrl = :new || substr(imageUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(imageUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveProgressImages(pid: Long, old: String, new: String)
+
+    @Query(
+        "UPDATE channel SET logoUrl = :new || substr(logoUrl, length(:old) + 1) " +
+            "WHERE playlistId = :pid AND substr(logoUrl, 1, length(:old)) = :old"
+    )
+    suspend fun moveChannelLogos(pid: Long, old: String, new: String)
 
     // Rows belonging to a playlist, removed together when it is deleted.
     @Query("DELETE FROM category WHERE playlistId = :pid")

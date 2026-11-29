@@ -176,6 +176,12 @@ internal fun ServerReply.withoutToken(token: String? = null): ServerReply {
 /** The token in an address (`X-Plex-Token=abc`), or in JSON or XML (`"X-Plex-Token": "abc"`, `X-Plex-Token="abc"`). */
 private val PLEX_TOKEN = Regex("X-Plex-Token[\"']?\\s*[:=]\\s*[\"']?[^&\\s\"'<,}]*", RegexOption.IGNORE_CASE)
 
+/**
+ * The start of every address that is made from the server address [address], as OkHttp writes it: a picture's
+ * address ([PlexClient.imageUrl]) starts with it. A [Reason.INVALID_ADDRESS] failure if [address] is not an address.
+ */
+fun plexAddressPrefix(address: String): String = plexBase(address).toString()
+
 /** [address] as the base of calls, or a [Reason.INVALID_ADDRESS] failure. */
 internal fun plexBase(address: String): HttpUrl = address.trim().trimEnd('/').toHttpUrlOrNull()
     ?: throw PlexException("Invalid address: $address", reason = Reason.INVALID_ADDRESS)

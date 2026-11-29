@@ -10,7 +10,11 @@ import com.biskyt.myplexplayer.core.plex.PlexException
 import com.biskyt.myplexplayer.data.db.AppDatabase
 import com.biskyt.myplexplayer.data.db.CAT_MOVIE
 import com.biskyt.myplexplayer.data.db.CAT_SERIES
+import com.biskyt.myplexplayer.data.db.ChannelEntity
 import com.biskyt.myplexplayer.data.db.KIND_PLEX
+import com.biskyt.myplexplayer.data.db.PlaylistEntity
+import com.biskyt.myplexplayer.data.db.VOD_MOVIE
+import com.biskyt.myplexplayer.data.db.WatchProgressEntity
 import com.biskyt.myplexplayer.testutil.FakePlex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,8 +24,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
 import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -179,6 +185,99 @@ class PlexSourcesTest {
             assertEquals(2, db.vod().moviesSnapshot(old.id).size)
         } finally {
             moved.shutdown()
+        }
+    }
+
+    @Test
+    fun `when the app opens, a server no longer at its address is found again, and its pictures move with it`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        val source = homePlex()
+        vod.sync(source)
+        // The saved address is another network's now: another server answers there, and plex.tv lists the server's own.
+        val elsewhere = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setBody("""{"MediaContainer":{"machineIdentifier":"another-server"}}""")
+            }
+            start()
+        }
+        try {
+            val old = elsewhere.url("/").toString().trimEnd('/')
+            val (oldStart, newStart) = "$old/" to "${fake.url}/"
+            // What a sync at the old address saved: every picture there.
+            db.playlists().upsert(source.copy(server = old))
+            listOf("movie" to "posterUrl", "movie" to "artUrl", "series" to "coverUrl", "series" to "artUrl").forEach { (table, column) ->
+                db.openHelper.writableDatabase.execSQL("UPDATE $table SET $column = replace($column, ?, ?)", arrayOf(newStart, oldStart))
+            }
+            val poster = db.vod().moviesSnapshot(source.id)[0].posterUrl!!
+            assertTrue(poster.startsWith(oldStart))
+            db.vod().saveProgress(WatchProgressEntity(source.id, VOD_MOVIE, 11, 1_000, 60_000, 1, "Big Buck Bunny", poster))
+            val logos = listOf("${oldStart}photo/logo", "https://provider.example/logo.png")
+            db.channels().upsert(logos.mapIndexed { i, logo -> ChannelEntity(source.id, 100L + i, 100 + i, "C$i", "c", logo, null) })
+            // Another source's pictures at the same address stay as they are.
+            val other = db.playlists().insert(PlaylistEntity(name = "Other", server = old, password = ""))
+            db.vod().saveProgress(WatchProgressEntity(other, VOD_MOVIE, 11, 1_000, 60_000, 1, "Big Buck Bunny", poster))
+
+            plex.checkAddress(source.id)
+
+            assertEquals(fake.url, homePlex().server)
+            val pictures = db.vod().moviesSnapshot(source.id).flatMap { listOf(it.posterUrl, it.artUrl) } +
+                db.vod().seriesSnapshot(source.id).flatMap { listOf(it.coverUrl, it.artUrl) } +
+                db.vod().progress(source.id, VOD_MOVIE, 11)!!.imageUrl
+            assertTrue(pictures.filterNotNull().size >= 3)
+            pictures.filterNotNull().forEach { assertTrue(it, it.startsWith(newStart)) }
+            assertEquals("only the address's start changes", poster.removePrefix(oldStart), pictures[0]!!.removePrefix(newStart))
+            assertEquals(
+                listOf("${newStart}photo/logo", "https://provider.example/logo.png"),
+                listOf(100L, 101L).map { db.channels().get(source.id, it)!!.logoUrl }
+            )
+            assertEquals(poster, db.vod().progress(other, VOD_MOVIE, 11)!!.imageUrl)
+
+            // At its best address, it stays there, and its pictures stay as they are.
+            plex.checkAddress(source.id)
+            assertEquals(fake.url, homePlex().server)
+            assertEquals(pictures[0], db.vod().moviesSnapshot(source.id)[0].posterUrl)
+        } finally {
+            elsewhere.shutdown()
+        }
+    }
+
+    @Test
+    fun `when the app opens at home, an outside address that still answers gives way to the home address`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        val source = homePlex()
+        // The address kept from a trip: it still answers as the same server (a router that loops it back home).
+        val outside = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse().setBody("""{"MediaContainer":{"machineIdentifier":"${source.machineId}"}}""")
+            }
+            start()
+        }
+        try {
+            db.playlists().upsert(source.copy(server = outside.url("/").toString().trimEnd('/')))
+            plex.checkAddress(source.id)
+            assertEquals(fake.url, homePlex().server)
+        } finally {
+            outside.shutdown()
+        }
+    }
+
+    @Test
+    fun `when the app opens and plex dot tv refuses the sign-in, the address stays`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        val gone = MockWebServer().apply {
+            repeat(4) { enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) }
+            start()
+        }
+        try {
+            val old = homePlex().copy(server = gone.url("/").toString().trimEnd('/'))
+            db.playlists().upsert(old)
+            fake.tokenAccepted = false // plex.tv refuses the account's token
+            plex.checkAddress(old.id)
+            assertEquals(old.server, homePlex().server)
+        } finally {
+            gone.shutdown()
         }
     }
 
