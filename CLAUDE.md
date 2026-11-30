@@ -512,6 +512,10 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     - `SingleSeasonUiTest` is on FakePlex, whose show has one season. The upright screenshot is in
       `PhoneDetailPagesTest`.
     - `BoardActionsPanel` calls `Follow(labels, active = !inMore)`. Before, its own check did not call `Follow`.
+  - In 1.24.1: 1.44.0 (`cdad3a7`; merge `53b3b95`): `player/BufferBytes.kt` and `BufferBytesTest` as they are,
+    `PlaybackEngine.loadControl`'s byte limit from them, and 5 s ahead after a pause to load. The manifest had
+    `largeHeap="false"` already. Left out: its phone tests' qualifiers with "+" (this app's phone tests check the US
+    texts, such as "Season 1").
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
@@ -878,6 +882,9 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
   - The background that follows the card with focus (`Ambient.kt`, 1.17.0) is never on Home, the title pages or the
     player: only on screens with no picture of their own (the owner, 2026-11-24; `hasAmbience` in AppRoot.kt).
 - **Favourites** for channels, films and series stay as in MyTVPlayer.
+- **Memory** (the owner, 2026-11-30): "I don't want MyTVPlayer to use more memory than it needs to, to ensure it
+  doesn't slow the device down. But it can use more if there is plenty available." The same applies here
+  (`player/BufferBytes.kt`, 1.24.1).
 - **Audio passthrough** (Dolby Atmos and other surround formats go to the soundbar or TV) is on by default, with a
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or
