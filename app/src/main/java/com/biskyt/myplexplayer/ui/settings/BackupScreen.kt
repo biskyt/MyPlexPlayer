@@ -35,6 +35,7 @@ import com.biskyt.myplexplayer.data.BackupException
 import com.biskyt.myplexplayer.data.BackupFile
 import com.biskyt.myplexplayer.data.describe
 import com.biskyt.myplexplayer.ui.LocalNavigator
+import com.biskyt.myplexplayer.ui.Navigator
 import com.biskyt.myplexplayer.ui.Screen
 import com.biskyt.myplexplayer.ui.appViewModel
 import com.biskyt.myplexplayer.ui.common.Muted
@@ -44,6 +45,7 @@ import com.biskyt.myplexplayer.ui.common.rememberFirstFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BackupViewModel(private val c: AppContainer) : ViewModel() {
@@ -136,14 +138,15 @@ class BackupViewModel(private val c: AppContainer) : ViewModel() {
         }
     }
 
-    /** Replaces everything from the file, then downloads the playlists and guides again. [done]: has playlists. */
-    fun restore(done: (Boolean) -> Unit) {
+    /** Replaces everything from the file, then downloads the playlists and guides again. [done]: has playlists, signed in. */
+    fun restore(done: (hasPlaylists: Boolean, signedIn: Boolean) -> Unit) {
         val uri = confirming ?: return
         if (busy) return
         confirming = null
         run(appString(R.string.settings_backup_restoring)) {
             // In the app's scope: leaving the page mustn't stop a restore halfway.
-            done(c.appScope.async { file.read(uri) { c.backup.restore(it) } }.await())
+            val hasPlaylists = c.appScope.async { file.read(uri) { c.backup.restore(it) } }.await()
+            done(hasPlaylists, c.settings.signedIn.first())
             null
         }
     }
@@ -260,7 +263,7 @@ fun BackupScreen() {
                     Text(stringResource(R.string.settings_backup_confirm), style = MaterialTheme.typography.titleMedium)
                     ButtonRow {
                         PillButton(stringResource(R.string.settings_backup_restore), {
-                            vm.restore { hasPlaylists -> nav.reset(if (hasPlaylists) Screen.Home else Screen.Welcome) }
+                            vm.restore { hasPlaylists, signedIn -> nav.afterRestore(hasPlaylists, signedIn) }
                         }, rememberFirstFocus(), primary = true)
                         PillButton(stringResource(R.string.settings_backup_cancel), vm::cancel)
                     }
@@ -277,4 +280,10 @@ fun BackupScreen() {
         }
         vm.status?.let { item { Text(it, style = MaterialTheme.typography.bodyLarge) } }
     }
+}
+
+private fun Navigator.afterRestore(hasPlaylists: Boolean, signedIn: Boolean) {
+    reset(if (hasPlaylists) Screen.Home else Screen.Welcome)
+    // A backup from 1.23.0 or before has no Plex sign-in. Without it, the app cannot find the server away from home.
+    if (hasPlaylists && !signedIn) push(Screen.PlexSignIn())
 }

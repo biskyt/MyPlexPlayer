@@ -932,6 +932,9 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
 - **Backup:**
   - Backup is one plain JSON file with a fixed name, overwritten each time, and no encryption or schedule.
   - Permissions are asked for only when backing up or restoring.
+  - A backup holds the Plex sign-in (`Backup.plexToken`, 1.23.1, the owner, 2026-11-30): a restore sets up a device with
+    no sign-in. A device that has its own sign-in keeps it. With none after the restore (an older backup), the app asks
+    for one. A token that plex.tv refuses is forgotten (`PlexSources.listed`).
 - **Licences** aren't a reason to avoid the best library.
 
 ## Open items (as of 0.3.0)

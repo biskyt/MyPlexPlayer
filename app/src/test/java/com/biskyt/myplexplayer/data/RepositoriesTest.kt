@@ -292,6 +292,28 @@ class RepositoriesTest {
     }
 
     @Test
+    fun `a backup holds the Plex sign-in, and a device keeps its own`() = runBlocking {
+        val backup = BackupRepository(db, settings, SyncManager(scope, playlists, vod, epg, settings), epg)
+        fun import(text: String) = runBlocking { backup.apply(backup.read(text.byteInputStream())) }
+        addHomePlex()
+        settings.setPlexToken("account")
+        val file = backup.export().decodeToString()
+
+        settings.setPlexToken(null)
+        import(file)
+        assertEquals("account", settings.plexToken())
+
+        settings.setPlexToken("device")
+        import(file)
+        assertEquals("device", settings.plexToken())
+
+        // A backup from 1.23.0 or before has none.
+        settings.setPlexToken(null)
+        import(file.replace("\"plexToken\":\"account\"", "\"plexToken\":null"))
+        assertEquals(null, settings.plexToken())
+    }
+
+    @Test
     fun `guide programmes know if they are a series episode or a film, and are found on demand`() = runBlocking {
         fake.programme = { i, n -> FakePlex.Programme("Second", show = "Test Show", season = 1, episode = 2).takeIf { i == 0 && n == 0 } }
         val id = addHomePlex()

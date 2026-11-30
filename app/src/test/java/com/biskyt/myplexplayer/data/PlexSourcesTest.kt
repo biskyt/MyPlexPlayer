@@ -312,6 +312,14 @@ class PlexSourcesTest {
     }
 
     @Test
+    fun `a sign-in that plex dot tv refuses is forgotten, and Test connection asks for a new one`() = runBlocking {
+        plex.signIn(FakePlex.ACCOUNT_TOKEN)
+        fake.tokenAccepted = false // the device was signed out on plex.tv
+        assertEquals(ConnectionTest.NoSignIn, plex.testConnection(homePlex().id))
+        assertEquals(null, settings.plexToken())
+    }
+
+    @Test
     fun `details, episodes and where they play from come from the server`() = runBlocking {
         plex.signIn(FakePlex.ACCOUNT_TOKEN)
         val source = homePlex()

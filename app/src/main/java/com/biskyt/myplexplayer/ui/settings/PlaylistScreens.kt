@@ -1,6 +1,7 @@
 package com.biskyt.myplexplayer.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,6 +56,8 @@ data class ServerTest(val id: Long, val name: String, val result: ConnectionTest
 class PlaylistsViewModel(private val c: AppContainer) : ViewModel() {
     val state = combine(c.playlists.observePlaylists(), c.settings.settings) { list, s -> list to s.activePlaylistId }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList<PlaylistEntity>() to 0L)
+
+    val signedIn = c.settings.signedIn.stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     /** Why each source's TV guide couldn't be loaded at its last update, by source id (saved as what failed). */
     val guideErrors = c.epg.observeGuideErrors().stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
@@ -120,10 +123,23 @@ fun PlaylistsScreen() {
     val nav = LocalNavigator.current
     val (playlists, active) = vm.state.collectAsState().value
     val guideErrors by vm.guideErrors.collectAsState()
+    val signedIn by vm.signedIn.collectAsState()
     val accent = LocalAccent.current
     SettingsPage(stringResource(R.string.settings_playlists_title)) {
         // Above the playlists, so "Update now" on any of them shows its progress and outcome in the same place.
         item(key = "status") { StatusPanel(vm.status) }
+        if (!signedIn && playlists.isNotEmpty()) {
+            item(key = "signedOut") {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        stringResource(R.string.settings_servers_signed_out),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Palette.warning
+                    )
+                    PillButton(stringResource(R.string.settings_plex_sign_in), { nav.push(Screen.PlexSignIn()) }, primary = true)
+                }
+            }
+        }
         items(playlists.size) { i ->
             val p = playlists[i]
             val isActive = p.id == active
@@ -187,7 +203,12 @@ fun PlaylistsScreen() {
         }
         item { Muted(stringResource(R.string.settings_playlist_select_hint), maxLines = touchLines(1, 3)) }
     }
-    vm.testing?.let { t -> ConnectionTestPanel(t.name, t.result, { vm.testConnection(t.id, t.name) }, vm::closeTest) }
+    vm.testing?.let { t ->
+        ConnectionTestPanel(t.name, t.result, { vm.testConnection(t.id, t.name) }, {
+            vm.closeTest()
+            nav.push(Screen.PlexSignIn())
+        }, vm::closeTest)
+    }
 }
 
 @Composable

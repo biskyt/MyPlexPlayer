@@ -211,6 +211,7 @@
     <string name="settings_server_test_tls">A conexão segura falhou (%1$s)</string>
     <string name="settings_server_test_failed">Falhou (%1$s)</string>
     <string name="settings_server_test_no_sign_in">Entre no Plex para testar a conexão.</string>
+    <string name="settings_servers_signed_out">Você não entrou no Plex. Fora de casa, o app não consegue encontrar seu servidor.</string>
     <string name="settings_server_test_not_listed">O plex.tv não lista este servidor para a sua conta.</string>
     <string name="settings_server_test_plex_tv">Não foi possível obter os endereços do plex.tv: %1$s</string>
     <string name="settings_server_test_none">O plex.tv não dá nenhum endereço para este servidor.</string>

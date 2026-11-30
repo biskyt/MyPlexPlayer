@@ -30,8 +30,8 @@ import kotlinx.serialization.json.jsonPrimitive
 class BackupException(message: String) : Exception(message)
 
 /**
- * The user's set-up as one JSON document: settings, sources (with their tokens), category and channel choices,
- * favourites, and how far into movies and episodes they got. Downloaded data (channel, movie and series lists, guides)
+ * The user's set-up as one JSON document: settings, the Plex sign-in, sources (with their tokens), category and channel
+ * choices, favourites, and how far into movies and episodes they got. Downloaded data (channel, movie and series lists, guides)
  * is left out: it is fetched again after a restore.
  */
 @Serializable
@@ -47,7 +47,9 @@ class Backup(
     val channels: List<ChannelEntity>,
     val favourites: List<FavouriteEntity>,
     val vodFavourites: List<VodFavouriteEntity>,
-    val progress: List<WatchProgressEntity>
+    val progress: List<WatchProgressEntity>,
+    /** Null in a backup from 1.23.0 or before. */
+    val plexToken: String? = null
 ) {
     companion object {
         const val APP = "MyPlexPlayer"
@@ -88,7 +90,8 @@ class BackupRepository(
                 channels = dao.channelChoices(),
                 favourites = dao.favourites(),
                 vodFavourites = dao.vodFavourites(),
-                progress = dao.progress()
+                progress = dao.progress(),
+                plexToken = settings.plexToken()
             )
         }
         return ByteArrayOutputStream().also { json.encodeToStream(backup, it) }.toByteArray()
@@ -159,6 +162,8 @@ class BackupRepository(
         settings.update {
             backup.settings.copy(activePlaylistId = active, launcherRows = it.launcherRows, layout = it.layout, fullScreen = it.fullScreen)
         }
+        // This device's own sign-in stays: plex.tv lists a token under the device that made it.
+        if (settings.plexToken() == null) backup.plexToken?.let { settings.setPlexToken(it) }
         // The guide went with the rest: open guides read it again.
         epg.reload()
         return ids.isNotEmpty()
