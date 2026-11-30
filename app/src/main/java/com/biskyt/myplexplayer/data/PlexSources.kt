@@ -246,13 +246,26 @@ class PlexSources(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // any failure is shown: the view model's scope must not end the app
-            ConnectionTest.PlexTvFailed(e)
+            if ((e as? PlexException)?.reason ==
+                PlexException.Reason.UNAUTHORIZED
+            ) {
+                ConnectionTest.NoSignIn
+            } else {
+                ConnectionTest.PlexTvFailed(e)
+            }
         }
     }
 
-    /** [p]'s server as plex.tv lists it for the account ([token]); null if plex.tv does not list it. */
-    private suspend fun PlexAccount.listed(p: PlaylistEntity, token: String): PlexResource? =
+    /**
+     * [p]'s server as plex.tv lists it for the account ([token]); null if plex.tv does not list it. A token that
+     * plex.tv refuses (the device was signed out there) is forgotten, so that the app asks for a sign-in.
+     */
+    private suspend fun PlexAccount.listed(p: PlaylistEntity, token: String): PlexResource? = try {
         servers(token).firstOrNull { it.clientIdentifier == p.machineId }
+    } catch (e: PlexException) {
+        if (e.reason == PlexException.Reason.UNAUTHORIZED && settings.plexToken() == token) settings.setPlexToken(null)
+        throw e
+    }
 
     /**
      * [old]'s saved pictures (posters, covers, art, Continue watching's pictures and channel logos: a new saved picture

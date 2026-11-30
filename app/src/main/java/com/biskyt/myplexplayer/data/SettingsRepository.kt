@@ -127,8 +127,10 @@ class SettingsRepository(private val context: Context) {
         return id
     }
 
-    /** The Plex account's token, for its server list; null when not signed in. Not in [Settings] (nor backups). */
+    /** The Plex account's token, for its server list; null when not signed in. Not in [Settings]: a backup holds it apart. */
     suspend fun plexToken(): String? = context.dataStore.data.first()[PLEX_TOKEN]
+
+    val signedIn: Flow<Boolean> = context.dataStore.data.map { it[PLEX_TOKEN] != null }.distinctUntilChanged()
 
     suspend fun setPlexToken(token: String?) {
         context.dataStore.edit { if (token == null) it.remove(PLEX_TOKEN) else it[PLEX_TOKEN] = token }

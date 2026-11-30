@@ -2,6 +2,12 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.23.1
+- A backup now keeps your Plex sign-in.
+- After a restore with no Plex sign-in, the app asks you to sign in.
+- Settings › Servers tells you when the app is not signed in to Plex.
+- Test connection offers "Sign in to Plex" when the app is not signed in.
+
 ## 1.23.0
 - The app checks your server's address before each update.
 - Settings › Servers can test the connection to your server.

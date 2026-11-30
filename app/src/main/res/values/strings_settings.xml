@@ -265,6 +265,7 @@
     <string name="settings_server_test_tls">Secure connection failed (%1$s)</string>
     <string name="settings_server_test_failed">Failed (%1$s)</string>
     <string name="settings_server_test_no_sign_in">Sign in to Plex to test the connection.</string>
+    <string name="settings_servers_signed_out">Not signed in to Plex. Away from home, the app cannot find your server.</string>
     <string name="settings_server_test_not_listed">plex.tv does not list this server for your account.</string>
     <string name="settings_server_test_plex_tv">Could not get the addresses from plex.tv: %1$s</string>
     <string name="settings_server_test_none">plex.tv gives no address for this server.</string>

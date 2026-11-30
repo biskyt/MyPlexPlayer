@@ -30,24 +30,30 @@ import com.biskyt.myplexplayer.ui.theme.bd
 /**
  * Settings › Servers' Test connection for server [name]: each address plex.tv gives for it, with its kind (local,
  * remote, or a relay, never used) and what happened there ([test]; null while it runs). "Test again" ([onAgain]) runs it
- * again. On a phone, the panel is a sheet (see SidePanel).
+ * again. With no sign-in, "Sign in to Plex" ([onSignIn]) takes its place. On a phone, the panel is a sheet (see SidePanel).
  */
 @Composable
-internal fun ConnectionTestPanel(name: String, test: ConnectionTest?, onAgain: () -> Unit, onDismiss: () -> Unit) = BoardPanel(onDismiss) {
-    BoardPanelTitle(stringResource(R.string.settings_server_test_title, name), Modifier.padding(bottom = 6.bd))
-    // First, so that the remote is on it while the test runs, and the list scrolls under it.
-    BoardOption(stringResource(R.string.settings_server_test_again), modifier = rememberFirstFocus(), onClick = onAgain)
-    val note = when (test) {
-        null -> stringResource(R.string.settings_server_testing)
-        is ConnectionTest.Tried ->
-            stringResource(if (test.probes.isEmpty()) R.string.settings_server_test_none else R.string.settings_server_test_help)
-        ConnectionTest.NoSignIn -> stringResource(R.string.settings_server_test_no_sign_in)
-        ConnectionTest.NotListed -> stringResource(R.string.settings_server_test_not_listed)
-        is ConnectionTest.PlexTvFailed -> stringResource(R.string.settings_server_test_plex_tv, plexTvFailure(test.error))
+internal fun ConnectionTestPanel(name: String, test: ConnectionTest?, onAgain: () -> Unit, onSignIn: () -> Unit, onDismiss: () -> Unit) =
+    BoardPanel(onDismiss) {
+        BoardPanelTitle(stringResource(R.string.settings_server_test_title, name), Modifier.padding(bottom = 6.bd))
+        // First, so that the remote is on it while the test runs, and the list scrolls under it.
+        val signIn = test == ConnectionTest.NoSignIn
+        BoardOption(
+            stringResource(if (signIn) R.string.settings_plex_sign_in else R.string.settings_server_test_again),
+            modifier = rememberFirstFocus(),
+            onClick = if (signIn) onSignIn else onAgain
+        )
+        val note = when (test) {
+            null -> stringResource(R.string.settings_server_testing)
+            is ConnectionTest.Tried ->
+                stringResource(if (test.probes.isEmpty()) R.string.settings_server_test_none else R.string.settings_server_test_help)
+            ConnectionTest.NoSignIn -> stringResource(R.string.settings_server_test_no_sign_in)
+            ConnectionTest.NotListed -> stringResource(R.string.settings_server_test_not_listed)
+            is ConnectionTest.PlexTvFailed -> stringResource(R.string.settings_server_test_plex_tv, plexTvFailure(test.error))
+        }
+        BoardPanelText(note, Modifier.padding(vertical = 8.bd))
+        (test as? ConnectionTest.Tried)?.probes?.forEach { ProbeRow(it) }
     }
-    BoardPanelText(note, Modifier.padding(vertical = 8.bd))
-    (test as? ConnectionTest.Tried)?.probes?.forEach { ProbeRow(it) }
-}
 
 /** Why plex.tv failed: the app's own text for a PlexException (no address or token), else only the failure's name. */
 private fun plexTvFailure(e: Throwable): String = (e as? PlexException)?.userMessage() ?: e.javaClass.simpleName

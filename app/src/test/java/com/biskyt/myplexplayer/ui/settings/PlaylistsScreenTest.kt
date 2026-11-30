@@ -3,8 +3,10 @@ package com.biskyt.myplexplayer.ui.settings
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.testutil.FakePlex
@@ -27,7 +29,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Settings › Servers: Update now shows how the update is going, then how it went; Test connection; the address kind. */
+/** Settings › Servers: Update now shows how the update is going, then how it went; Test connection; the address kind; sign-in. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class, qualifiers = "+w960dp-h540dp-tvdpi")
 class PlaylistsScreenTest {
@@ -76,6 +78,28 @@ class PlaylistsScreenTest {
         waitFor("Home Plex updated, but its TV guide couldn't be loaded")
         // And on the server's row, till its guide loads.
         waitFor("TV guide not loaded: Server returned error 500")
+    }
+
+    @Test
+    fun `with no sign-in, the page and Test connection offer it`() {
+        runBlocking { app.container.settings.setPlexToken(null) }
+        val nav = navigators.new(Screen.Playlists)
+        compose.setContent { MyPlexTheme { NavHost(remember { nav }) { ScreenContent(it) } } }
+        waitFor("Not signed in to Plex. Away from home, the app cannot find your server.")
+        compose.onNode(hasText("Test connection") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
+        waitFor("Sign in to Plex to test the connection.")
+        compose.onAllNodes(hasText("Test again")).assertCountEquals(0)
+        compose.onAllNodes(hasText("Sign in to Plex") and hasClickAction()).assertCountEquals(2)
+        compose.onNode(hasText("Sign in to Plex") and hasClickAction() and hasAnyAncestor(isDialog()))
+            .performSemanticsAction(SemanticsActions.OnClick)
+        compose.waitAdvancingClock { nav.current.screen == Screen.PlexSignIn() }
+    }
+
+    @Test
+    fun `signed in, the page does not ask for it`() {
+        compose.setContent { MyPlexTheme { NavHost(remember { navigators.new(Screen.Playlists) }) { ScreenContent(it) } } }
+        waitFor("Plex · Local · ")
+        compose.onAllNodes(hasText("Not signed in", substring = true)).assertCountEquals(0)
     }
 
     @Test
