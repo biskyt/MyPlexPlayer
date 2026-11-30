@@ -161,7 +161,7 @@ private fun EpisodesPane(
         d == null -> PhoneSmallText(stringResource(R.string.vod_loading_episodes), Modifier.padding(horizontal = PhoneGutter))
         d.episodes.isEmpty() -> NoEpisodes(vm)
         else -> {
-            if (d.seasons.size > 1) {
+            if (d.seasons.isNotEmpty()) {
                 PhoneChipRow(d.seasons, { it.number == season }, { it.number }) { s, chosen ->
                     PhoneChoiceChip(seasonName(s.number, s.name), chosen) { vm.season = s.number }
                 }

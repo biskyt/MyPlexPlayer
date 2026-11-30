@@ -504,6 +504,14 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     - This app's own (the owner, 2026-11-29): every sync waits for the address check, "Test connection" in
       Settings › Servers, and the address kind ("Local" or "Remote") on each server's row. See **The server's
       address**.
+  - In 1.24.0: 1.43.3 (`e2b9924`; merge `f698b75`).
+    - Taken as MyTVPlayer has them: `LocalPhonePanel` (Board.kt) and `unfoldedLeftWidth` (PhoneFilm.kt).
+    - PhoneSheet provides `LocalPhonePanel`. Here the panel's sizes use `textFactor`.
+    - Also: the season button for one season, the episode description that scrolls on a touch screen, and
+      `Follow(labels, active, reveal)`, with their tests.
+    - `SingleSeasonUiTest` is on FakePlex, whose show has one season. The upright screenshot is in
+      `PhoneDetailPagesTest`.
+    - `BoardActionsPanel` calls `Follow(labels, active = !inMore)`. Before, its own check did not call `Follow`.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
