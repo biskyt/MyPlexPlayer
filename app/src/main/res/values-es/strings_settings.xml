@@ -194,4 +194,24 @@
     <string name="settings_tmdb_phone_send">Enviar</string>
     <string name="settings_tmdb_phone_done">Enviada. La TV comprueba ahora la clave. Puedes cerrar esta página.</string>
     <string name="settings_tmdb_phone_nearby">¿No se abre la página? En tu teléfono, permite Dispositivos cercanos al navegador: Ajustes › Aplicaciones › el navegador › Permisos.</string>
+    <string name="settings_server_test">Probar conexión</string>
+    <string name="settings_server_local">Local</string>
+    <string name="settings_server_remote">Remota</string>
+    <string name="settings_server_relay">Relé (no se usa)</string>
+    <string name="settings_server_not_checked">Sin comprobar aún</string>
+    <string name="settings_server_test_title">Conexión con %1$s</string>
+    <string name="settings_server_test_help">Cada dirección que plex.tv da para este servidor, y lo que pasó en ella.</string>
+    <string name="settings_server_testing">Probando…</string>
+    <string name="settings_server_test_again">Probar de nuevo</string>
+    <string name="settings_server_test_answered">Respondió en %1$d ms</string>
+    <string name="settings_server_test_other_server">Respondió otro servidor Plex</string>
+    <string name="settings_server_test_no_answer">Sin respuesta a tiempo</string>
+    <string name="settings_server_test_refused">Conexión rechazada</string>
+    <string name="settings_server_test_no_dns">Nombre no encontrado (DNS)</string>
+    <string name="settings_server_test_tls">Falló la conexión segura (%1$s)</string>
+    <string name="settings_server_test_failed">Error (%1$s)</string>
+    <string name="settings_server_test_no_sign_in">Inicia sesión en Plex para probar la conexión.</string>
+    <string name="settings_server_test_not_listed">plex.tv no muestra este servidor para tu cuenta.</string>
+    <string name="settings_server_test_plex_tv">No se pudieron obtener las direcciones de plex.tv: %1$s</string>
+    <string name="settings_server_test_none">plex.tv no da ninguna dirección para este servidor.</string>
 </resources>

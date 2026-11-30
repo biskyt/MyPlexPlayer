@@ -11,7 +11,7 @@ import androidx.room.migration.AutoMigrationSpec
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    version = 17,
+    version = 18,
     exportSchema = true,
     // 2: M3U playlists (playlist.kind; channel.streamUrl/userAgent/referrer).
     // 3: movies and series (category.type; movie, series, watch_progress, vod_favourite).
@@ -28,6 +28,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     // 13: the channels that were favourites in Plex at the last sync (plex_favourite_seen, 0.7.0).
     // 14: that table goes: favourite channels are Plex's, mirrored at each sync (0.9.0).
     // 16: a guide programme's Plex ids (programme.guid, showGuid), for recording (0.17.0).
+    // 18: the kind of a server's address, local or remote (playlist.addressKind, 1.23.0).
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
@@ -44,7 +45,8 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AutoMigration(from = 13, to = 14, spec = AppDatabase.PlexFavourites::class),
         AutoMigration(from = 14, to = 15),
         AutoMigration(from = 15, to = 16, spec = AppDatabase.RecordingIds::class),
-        AutoMigration(from = 16, to = 17)
+        AutoMigration(from = 16, to = 17),
+        AutoMigration(from = 17, to = 18)
     ],
     entities = [
         PlaylistEntity::class, CategoryEntity::class, ChannelEntity::class, FavouriteEntity::class, RecentEntity::class,

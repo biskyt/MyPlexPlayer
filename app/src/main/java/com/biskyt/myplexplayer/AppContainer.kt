@@ -122,8 +122,8 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
     val favourites = Favourites(appScope, settings, channels, vod)
     val recordings = Recordings(appScope, playlists, plex, notices)
     val search = SearchRepository(db)
-    val sync = SyncManager(appScope, playlists, vod, epg, settings)
-    val backup = BackupRepository(db, settings, sync, epg)
+    val sync = SyncManager(appScope, playlists, vod, epg, settings, plex::checkAddressOnce)
+    val backup = BackupRepository(db, settings, sync, epg, plex::forgetAddressChecks)
     val vpn = VpnMonitor(context, appScope)
 
     // No pooled connection: one opened before a VPN started would still show the address without it. A short

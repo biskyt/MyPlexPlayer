@@ -334,11 +334,13 @@ class RepositoriesTest {
         settings.update { it }
         assertNull(context.dataStore.data.first()[saved])
         // Nor from a 0.8.0 backup.
-        val restored = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
-            .decodeFromString(Settings.serializer(), """{"autoSkipCreditsSec":3}""")
+        val restored = backupJson.decodeFromString(Settings.serializer(), """{"autoSkipCreditsSec":3}""")
         assertEquals(Settings.AUTO_SKIP_OFF, restored.autoSkipCreditsSec)
         // One chosen since is kept.
         settings.update { it.copy(autoSkipCreditsSec = 5) }
         assertEquals(5, settings.current().autoSkipCreditsSec)
     }
 }
+
+/** One instance for the test, as a backup reads settings: unknown keys are skipped. */
+private val backupJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }

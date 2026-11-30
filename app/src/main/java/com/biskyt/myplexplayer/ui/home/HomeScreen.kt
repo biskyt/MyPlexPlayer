@@ -759,7 +759,7 @@ private fun episodeMore(
         val e = episode ?: return@produceState
         value = DescribedEpisode(p.title, e)
         val server = c.vod.episodeFacts(p.playlistId, e.id) ?: return@produceState
-        value = c.tmdb.describe(p.title, e, server, extras?.details?.tmdbId)
+        value = c.tmdb.describe(p.title, e, server, extras.details?.tmdbId)
     }
 
     // A change to another episode (the next one, after one watched) leaves the card on the row.

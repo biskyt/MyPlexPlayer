@@ -288,7 +288,7 @@ fun FilmPage(
                 }
                 d?.scores?.let { ScoresRow(it) }
                 // One line fewer under the original title's line, so that the buttons stay above the cast.
-                val lines = if (original != null && d?.cast?.isNotEmpty() == true) 2 else 3
+                val lines = if (original != null && d.cast.isNotEmpty()) 2 else 3
                 d?.plot?.let { PlotWithMore(movie.title, it, FilmPlot.current, maxLines = lines) }
                 d?.let {
                     people(it.directors, it.writers)

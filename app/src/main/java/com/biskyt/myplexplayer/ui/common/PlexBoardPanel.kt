@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -115,10 +114,9 @@ fun BoardActionsPanel(
 ) {
     val nav = LocalNavigator.current
     var asking by remember { mutableStateOf<ItemAction.Confirmed?>(null) }
-    // The option to focus (see OptionFocus): the one used (back from the panel it opened, or from a question), then the
-    // one the user moves to. Kept out of the panel's content, as a question takes the place of the options.
-    val focus = remember { OptionFocus(used?.value) }
-    val tv = LocalFormFactor.current.isTv
+    // The option to focus (see rememberOptionFocus): the one used (back from the panel it opened, or from a question),
+    // then the one the user moves to. Kept out of the panel's content, as a question takes the place of the options.
+    val focus = rememberOptionFocus(used?.value)
     // The focus is in the more options (not on a row of focus): new or renamed options do not take it back.
     val inMore = remember { mutableStateOf(false) }
     // Back on a question goes back to the options (the owner, 2026-11-26: Back goes back to the previous panel).
@@ -136,14 +134,15 @@ fun BoardActionsPanel(
             return@BoardPanel
         }
         val labels = optionLabels(actions)
-        // As rememberOptionFocus does, also each time the options come back after a question.
-        LaunchedEffect(labels, tv) { if (tv && !inMore.value) focus.focus(labels) {} else focus.moving = false }
+        // Not while the focus is in the more options: a new or renamed option does not take it from them. Follow then
+        // leaves the composition, so its effect runs again when the focus comes back to the options.
+        if (!inMore.value) focus.Follow(labels)
         actions.forEachIndexed { i, a ->
             if (a is ItemAction.Confirmed) {
                 focus.Row(labels, i) { requester, _ ->
                     BoardOption(a.label, a.help, requester, danger = true) {
                         used?.value = optionPlace(labels, i)
-                        focus.asking(labels, i)
+                        focus.choose(labels, i)
                         asking = a
                     }
                 }

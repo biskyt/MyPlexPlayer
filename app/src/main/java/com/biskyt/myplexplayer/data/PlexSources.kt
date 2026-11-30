@@ -10,6 +10,7 @@ import com.biskyt.myplexplayer.core.plex.DiscoverTitle
 import com.biskyt.myplexplayer.core.plex.PlexAccount
 import com.biskyt.myplexplayer.core.plex.PlexAutoDelete
 import com.biskyt.myplexplayer.core.plex.PlexClient
+import com.biskyt.myplexplayer.core.plex.PlexConnection
 import com.biskyt.myplexplayer.core.plex.PlexCreditGroup
 import com.biskyt.myplexplayer.core.plex.PlexDevice
 import com.biskyt.myplexplayer.core.plex.PlexException
@@ -21,13 +22,16 @@ import com.biskyt.myplexplayer.core.plex.PlexMediaInfo
 import com.biskyt.myplexplayer.core.plex.PlexPerson
 import com.biskyt.myplexplayer.core.plex.PlexPin
 import com.biskyt.myplexplayer.core.plex.PlexPlayState
+import com.biskyt.myplexplayer.core.plex.PlexProbe
 import com.biskyt.myplexplayer.core.plex.PlexProgramme
+import com.biskyt.myplexplayer.core.plex.PlexResource
 import com.biskyt.myplexplayer.core.plex.PlexServer
 import com.biskyt.myplexplayer.core.plex.PlexStream
 import com.biskyt.myplexplayer.core.plex.PlexTag
 import com.biskyt.myplexplayer.core.plex.PlexType
 import com.biskyt.myplexplayer.core.plex.Score
 import com.biskyt.myplexplayer.core.plex.ageRating
+import com.biskyt.myplexplayer.core.plex.kind
 import com.biskyt.myplexplayer.core.plex.plexAddressPrefix
 import com.biskyt.myplexplayer.core.plex.plexGuidId
 import com.biskyt.myplexplayer.core.plex.scores
@@ -123,21 +127,17 @@ class PlexSources(
     suspend fun addServers(token: String): Added {
         val account = account()
         val found = account.servers(token)
-        val (reached, unreachable) = coroutineScope { found.map { async { it to account.connect(it) } }.awaitAll() }
+        val (reached, unreachable) = coroutineScope { found.map { async { it to account.connection(it) } }.awaitAll() }
             .partition { it.second != null }
         val ids = db.withTransaction {
             val existing = playlists.all().associateBy { it.machineId }
-            reached.map { (resource, server) ->
-                val address = requireNotNull(server)
-                // The server's own token: it's what plays from it, so a backup keeps it, like a provider's login.
+            reached.map { (resource, connection) ->
+                val address = requireNotNull(connection)
                 val old = existing[resource.clientIdentifier]
-                val updated = old?.copy(name = resource.name, server = address.baseUrl, password = address.token.orEmpty())
-                    ?: PlaylistEntity(
-                        name = resource.name,
-                        server = address.baseUrl,
-                        password = address.token.orEmpty(),
-                        machineId = resource.clientIdentifier,
-                    )
+                val named = old?.copy(name = resource.name)
+                    ?: PlaylistEntity(name = resource.name, server = "", password = "", machineId = resource.clientIdentifier)
+                // The address, its kind and the token: for a new source too.
+                val updated = named.at(resource, address)
                 if (old == null) {
                     playlists.insert(updated)
                 } else {
@@ -160,13 +160,12 @@ class PlexSources(
     suspend fun reconnect(p: PlaylistEntity): PlaylistEntity? {
         val token = settings.plexToken() ?: return null
         val account = account()
-        val resource = account.servers(token).firstOrNull { it.clientIdentifier == p.machineId } ?: return null
-        val server = account.connect(resource) ?: return null
-        val moved = p.copy(server = server.baseUrl, password = server.token.orEmpty())
+        val resource = account.listed(p, token) ?: return null
+        val moved = p.at(resource, account.connection(resource) ?: return null)
         // The same address: nothing to save.
         if (moved != p) {
             db.withTransaction {
-                playlists.setAddress(moved.id, moved.server, moved.password)
+                playlists.setAddress(moved.id, moved.server, moved.password, moved.addressKind)
                 movePictures(p, moved)
             }
         }
@@ -176,39 +175,84 @@ class PlexSources(
     /** The sources that [checkAddressOnce] checked in this run of the app. */
     private val addressChecked = ConcurrentHashMap.newKeySet<Long>()
 
+    /** One lock for each source's check: a second caller waits for the check that runs. */
+    private val addressLocks = ConcurrentHashMap<Long, Mutex>()
+
     /**
-     * [checkAddress], once for each source in each run of the app: the device does not move while the app runs (the
-     * owner, 2026-11-29), so a return to the front costs nothing. A server switched to later is checked at the next one.
+     * True once the app was shown in this run (MainActivity.onStart sets it). A check counts only while it is true: a
+     * worker can start the app's process in the background, and the user can open the app later in that process.
+     */
+    @Volatile var appShown = false
+
+    /**
+     * [checkAddress], once for each source in each run of the app. The source gets its best address again: its local
+     * address if it answers, else a remote one (the app can start away from home, or at home after a trip). Not on a
+     * return to the front or a network change: a TV moves only when it is off (the owner, 2026-11-29).
+     *
+     * Every sync and every look calls it first (see SyncManager), so none uses an address from before the check. The
+     * app's first look, when it starts, thus makes the check. A second caller waits for the check that runs.
+     *
+     * The source is noted as checked only when the check finished ([checkAddress] gives true) and the app was shown
+     * when it started ([appShown]). Otherwise the next call checks again: after a failure, a time-out, no sign-in, a
+     * check cut short (the app went to the back), or a check made for a worker in the background.
      */
     suspend fun checkAddressOnce(id: Long) {
-        if (!addressChecked.add(id)) return
-        try {
-            checkAddress(id)
-        } catch (e: CancellationException) {
-            addressChecked.remove(id) // the app went to the back before the check ended: the next start checks
-            throw e
+        if (id in addressChecked) return
+        addressLocks.getOrPut(id) { Mutex() }.withLock {
+            if (id in addressChecked) return
+            // Read before the check: a check that started in the background does not count.
+            val shown = appShown
+            if (checkAddress(id) && shown) addressChecked += id
         }
     }
 
+    /** After a backup is restored: every source's address is checked again at its next call (see [checkAddressOnce]). */
+    fun forgetAddressChecks() = addressChecked.clear()
+
     /**
-     * When the app starts: source [id] gets its best address again ([reconnect]), as the network can be another one
-     * now. A home address that answers always comes first, and an outside one only when none does (the owner,
-     * 2026-11-29): an outside address kept from a trip is not kept at home. With no sign-in, or with plex.tv out of
-     * reach, the old address stays.
+     * Source [id] gets its best address again ([reconnect]), as the network can be another one now. A home address
+     * that answers always comes first, and an outside one only when none does (the owner, 2026-11-29): an outside
+     * address kept from a trip is not kept at home. With no sign-in, or with plex.tv or the server out of reach, the
+     * old address stays.
+     *
+     * Returns true only when the check finished: [reconnect] found the server, and saved or confirmed its address. Also
+     * true when there is nothing to check (no such source, or not a Plex server). False after a failure, a time-out or
+     * no sign-in.
      */
     @Suppress("TooGenericExceptionCaught") // as a sync: whatever goes wrong (a full disk, say) must not end the app
-    suspend fun checkAddress(id: Long) {
-        val p = playlists.get(id)?.takeIf { it.machineId != null } ?: return
-        try {
-            // A slow plex.tv (or a hotel's sign-in page) must not hold up the look after it for long.
-            withTimeoutOrNull(ADDRESS_LIMIT_MS) { reconnect(p) }
+    suspend fun checkAddress(id: Long): Boolean = try {
+        val p = playlists.get(id)?.takeIf { it.machineId != null }
+        // A slow plex.tv (or a hotel's sign-in page) must not hold up the look after it for long.
+        p == null || withTimeoutOrNull(ADDRESS_LIMIT_MS) { reconnect(p) } != null
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) { // plex.tv or the server out of reach: the old address stays
+        // Only the kind of failure: a message can hold an address with its token.
+        Log.w(TAG, "Server not found again; the old address stays (${e.javaClass.simpleName})")
+        false
+    }
+
+    /**
+     * Settings › Servers' Test connection for source [id]: plex.tv's addresses for it, each tried as [reconnect] tries
+     * them, with what happened at each (see PlexAccount.probe). Nothing in the answer holds a token.
+     */
+    @Suppress("TooGenericExceptionCaught") // any failure is shown in the panel
+    suspend fun testConnection(id: Long): ConnectionTest {
+        val p = playlists.get(id)?.takeIf { it.machineId != null } ?: return ConnectionTest.NotListed
+        val token = settings.plexToken() ?: return ConnectionTest.NoSignIn
+        val account = account()
+        return try {
+            account.listed(p, token)?.let { ConnectionTest.Tried(account.probe(it)) } ?: ConnectionTest.NotListed
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) { // plex.tv or the server out of reach: the old address stays
-            // Only the kind of failure: a message can hold an address with its token.
-            Log.w(TAG, "Server not found again; the old address stays (${e.javaClass.simpleName})")
+        } catch (e: Exception) { // any failure is shown: the view model's scope must not end the app
+            ConnectionTest.PlexTvFailed(e)
         }
     }
+
+    /** [p]'s server as plex.tv lists it for the account ([token]); null if plex.tv does not list it. */
+    private suspend fun PlexAccount.listed(p: PlaylistEntity, token: String): PlexResource? =
+        servers(token).firstOrNull { it.clientIdentifier == p.machineId }
 
     /**
      * [old]'s saved pictures (posters, covers, art, Continue watching's pictures and channel logos: a new saved picture
@@ -930,3 +974,25 @@ class PlexPlayback(
 internal fun airDateOf(text: String?): LocalDate? = text?.take(DATE_LENGTH)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
 private const val DATE_LENGTH = 10
+
+/** What Settings › Servers' Test connection found for a server (see [PlexSources.testConnection]). */
+sealed interface ConnectionTest {
+    /** Each of the server's addresses, and what happened there. */
+    data class Tried(val probes: List<PlexProbe>) : ConnectionTest
+
+    /** No Plex sign-in is kept: plex.tv cannot be asked for the addresses. */
+    data object NoSignIn : ConnectionTest
+
+    /** plex.tv does not list this server for the account. */
+    data object NotListed : ConnectionTest
+
+    /** plex.tv could not be asked: [error] says why (its `userMessage` for a PlexException holds no address or token). */
+    data class PlexTvFailed(val error: Throwable) : ConnectionTest
+}
+
+/**
+ * This source at [connection], an address of [server] (see PlexAccount.connection), with its kind and the server's own
+ * token. The token is what plays from the server, so a backup keeps it, like a login.
+ */
+private fun PlaylistEntity.at(server: PlexResource, connection: PlexConnection) =
+    copy(server = connection.uri, password = server.accessToken.orEmpty(), addressKind = connection.kind.name)

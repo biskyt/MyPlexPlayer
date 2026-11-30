@@ -138,8 +138,9 @@ class PlexAccountTest {
         // The outside address answers at once, and the home one a second later: the home one still wins.
         home.enqueue(identity.clone().setBodyDelay(1_000, TimeUnit.MILLISECONDS))
         outside.enqueue(identity.clone())
-        val chosen = account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE))
-        assertEquals(PlexServer(uri(home), "server-token"), chosen)
+        val chosen = account.connection(server(home to Kind.HOME, outside to Kind.OUTSIDE))
+        assertEquals(uri(home), chosen?.uri)
+        assertEquals(PlexAddressKind.LOCAL, chosen?.kind)
         assertEquals("server-token", home.takeRequest().getHeader("X-Plex-Token"))
     }
 
@@ -152,12 +153,12 @@ class PlexAccountTest {
             home.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
         }
         val all = server(home to Kind.HOME, relay to Kind.RELAY, outside to Kind.OUTSIDE)
-        assertEquals(uri(outside), account.connect(all)?.baseUrl)
+        assertEquals(uri(outside), account.connection(all)?.uri)
 
         // The relay alone answers: no address, as the relay is never used.
         val gone = fresh().apply { repeat(2) { enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START)) } }
         val onlyRelay = fresh().apply { enqueue(identity.clone()) }
-        assertNull(account.connect(server(gone to Kind.HOME, onlyRelay to Kind.RELAY)))
+        assertNull(account.connection(server(gone to Kind.HOME, onlyRelay to Kind.RELAY)))
         assertEquals("the relay is not asked", 0, onlyRelay.requestCount)
     }
 
@@ -165,15 +166,16 @@ class PlexAccountTest {
     fun `an address that answers doesn't wait long for others`() = runBlocking {
         home.enqueue(identity.clone())
         outside.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) // still waiting
-        assertQuick { assertEquals(uri(home), account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE))?.baseUrl) }
+        assertQuick { assertEquals(uri(home), account.connection(server(home to Kind.HOME, outside to Kind.OUTSIDE))?.uri) }
 
         // Away from home: the home address hangs, and the outside one, which answered first, is taken once the home
         // one's own, shorter time runs out.
         val away = fresh().apply { enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) }
         val reached = fresh().apply { enqueue(identity.clone()) }
         assertQuick {
-            val chosen = account.connect(server(away to Kind.HOME, reached to Kind.OUTSIDE), localTimeoutMs = 500)
-            assertEquals(uri(reached), chosen?.baseUrl)
+            val chosen = account.connection(server(away to Kind.HOME, reached to Kind.OUTSIDE), localTimeoutMs = 500)
+            assertEquals(uri(reached), chosen?.uri)
+            assertEquals(PlexAddressKind.REMOTE, chosen?.kind)
         }
 
         // An address that sends its headers and then stalls is cut off too (the home one, slow, answers once it's stalled).
@@ -189,7 +191,7 @@ class PlexAccountTest {
             }
             val stalled = PlexConnection("http://127.0.0.1:${stalls.localPort}")
             val both = server(slow to Kind.HOME).let { it.copy(connections = it.connections + stalled) }
-            assertQuick { assertEquals(uri(slow), account.connect(both)?.baseUrl) }
+            assertQuick { assertEquals(uri(slow), account.connection(both)?.uri) }
         }
     }
 
@@ -205,7 +207,7 @@ class PlexAccountTest {
         // Another server at a shared server's home address, on this home network.
         home.enqueue(MockResponse().setBody(fixture("identity").replace("MACHINEID", "OTHERSERVER")))
         outside.enqueue(identity.clone())
-        assertEquals(uri(outside), account.connect(server(home to Kind.HOME, outside to Kind.OUTSIDE))?.baseUrl)
+        assertEquals(uri(outside), account.connection(server(home to Kind.HOME, outside to Kind.OUTSIDE))?.uri)
     }
 
     @Test
@@ -213,11 +215,80 @@ class PlexAccountTest {
         home.enqueue(MockResponse().setBody("<html>a router's page</html>"))
         outside.enqueue(MockResponse().setResponseCode(401))
         relay.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
-        val none = account.connect(
+        val none = account.connection(
             server(home to Kind.HOME, outside to Kind.OUTSIDE, relay to Kind.RELAY),
             timeoutMs = 500
         )
         assertNull(none)
+    }
+
+    @Test
+    fun `a test of the connection tries every address but the relay, and says what happened at each`() = runBlocking {
+        home.enqueue(identity.clone())
+        outside.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE)) // still waiting
+        relay.enqueue(identity.clone())
+        val other = fresh().apply { enqueue(MockResponse().setBody(fixture("identity").replace("MACHINEID", "OTHERSERVER"))) }
+        // A port that nothing listens on: the connection is refused.
+        val closed = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        val refused = PlexConnection("http://127.0.0.1:$closed?X-Plex-Token=secret")
+        val all = server(relay to Kind.RELAY, outside to Kind.OUTSIDE, home to Kind.HOME, other to Kind.OUTSIDE)
+            .let { it.copy(connections = it.connections + refused) }
+
+        val probes = account.probe(all, timeoutMs = 500)
+
+        assertEquals(
+            listOf(
+                Triple(PlexAddressKind.LOCAL, uri(home), PlexProbe.Outcome.ANSWERED),
+                Triple(PlexAddressKind.REMOTE, uri(outside), PlexProbe.Outcome.NO_ANSWER),
+                Triple(PlexAddressKind.REMOTE, uri(other), PlexProbe.Outcome.OTHER_SERVER),
+                // Its address with no token.
+                Triple(PlexAddressKind.REMOTE, "http://127.0.0.1:$closed", PlexProbe.Outcome.REFUSED),
+                Triple(PlexAddressKind.RELAY, uri(relay), PlexProbe.Outcome.NOT_USED),
+            ),
+            probes.map { Triple(it.kind, it.address, it.outcome) }
+        )
+        assertEquals("the relay is not asked", 0, relay.requestCount)
+        assertTrue("the time limit, not the client's own", probes[1].ms in 400L..2_900L)
+        assertTrue(probes.none { "secret" in it.toString() })
+    }
+
+    @Test
+    fun `a relay listed first with the same address does not hide the direct address`() = runBlocking {
+        repeat(2) { home.enqueue(identity.clone()) }
+        val direct = server(home to Kind.HOME)
+        val both = direct.copy(connections = listOf(PlexConnection(uri(home), relay = true)) + direct.connections)
+
+        assertEquals(uri(home), account.connection(both)?.uri)
+        assertEquals(
+            listOf(PlexAddressKind.LOCAL to PlexProbe.Outcome.ANSWERED, PlexAddressKind.RELAY to PlexProbe.Outcome.NOT_USED),
+            account.probe(both).map { it.kind to it.outcome }
+        )
+    }
+
+    @Test
+    fun `a failed try names its kind of failure`() {
+        fun outcome(cause: Throwable?, reason: PlexException.Reason = PlexException.Reason.UNREACHABLE, code: Int = 0) =
+            probeFailure(PlexException("failed", cause, reason, code))
+        assertEquals(PlexProbe.Outcome.NO_DNS to null, outcome(java.net.UnknownHostException("plex.example")))
+        assertEquals(PlexProbe.Outcome.REFUSED to null, outcome(java.net.ConnectException("refused")))
+        assertEquals(PlexProbe.Outcome.NO_ANSWER to null, outcome(java.net.SocketTimeoutException("timeout")))
+        assertEquals(
+            PlexProbe.Outcome.TLS_FAILED to "SSLHandshakeException",
+            outcome(javax.net.ssl.SSLHandshakeException("bad certificate"))
+        )
+        // Deeper in the cause chain too: OkHttp can wrap one failure in another.
+        assertEquals(
+            PlexProbe.Outcome.NO_DNS to null,
+            outcome(java.io.IOException("wrapped", java.io.IOException("again", java.net.UnknownHostException("plex.example"))))
+        )
+        assertEquals(PlexProbe.Outcome.FAILED to "HTTP 401", outcome(null, PlexException.Reason.UNAUTHORIZED, 401))
+        assertEquals(PlexProbe.Outcome.FAILED to "HTTP 503", outcome(null, PlexException.Reason.SERVER_ERROR, 503))
+        assertEquals(
+            PlexProbe.Outcome.FAILED to "IllegalArgumentException",
+            outcome(IllegalArgumentException("not JSON"), PlexException.Reason.UNEXPECTED_RESPONSE)
+        )
+        // An unknown failure is named by its root cause.
+        assertEquals(PlexProbe.Outcome.FAILED to "EOFException", outcome(java.io.IOException("wrapped", java.io.EOFException())))
     }
 
     private enum class Kind { HOME, OUTSIDE, RELAY }

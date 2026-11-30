@@ -64,7 +64,9 @@ class BackupRepository(
     private val db: AppDatabase,
     private val settings: SettingsRepository,
     private val sync: SyncManager,
-    private val epg: EpgRepository
+    private val epg: EpgRepository,
+    /** After a restore: the restored servers' addresses are checked again (PlexSources.forgetAddressChecks). */
+    private val onRestored: () -> Unit = {}
 ) {
     private val dao = db.backup()
     private val json = Json {
@@ -97,6 +99,7 @@ class BackupRepository(
         val backup = read(input)
         val hasPlaylists = sync.whileIdle {
             apply(backup).also {
+                onRestored()
                 // The old lists and guides are gone: give their space back before downloading again (optional, so
                 // a failure here mustn't fail the restore).
                 try {

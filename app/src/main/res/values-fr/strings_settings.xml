@@ -194,4 +194,24 @@
     <string name="settings_tmdb_phone_send">Envoyer</string>
     <string name="settings_tmdb_phone_done">Envoyée. Le téléviseur vérifie la clé. Vous pouvez fermer cette page.</string>
     <string name="settings_tmdb_phone_nearby">La page ne s\'ouvre pas ? Sur votre téléphone, autorisez Appareils à proximité pour le navigateur : Paramètres › Applications › le navigateur › Autorisations.</string>
+    <string name="settings_server_test">Tester la connexion</string>
+    <string name="settings_server_local">Locale</string>
+    <string name="settings_server_remote">Distante</string>
+    <string name="settings_server_relay">Relais (non utilisé)</string>
+    <string name="settings_server_not_checked">Pas encore vérifiée</string>
+    <string name="settings_server_test_title">Connexion à %1$s</string>
+    <string name="settings_server_test_help">Chaque adresse que plex.tv donne pour ce serveur, et ce qui s\'y est passé.</string>
+    <string name="settings_server_testing">Test en cours…</string>
+    <string name="settings_server_test_again">Tester à nouveau</string>
+    <string name="settings_server_test_answered">A répondu en %1$d ms</string>
+    <string name="settings_server_test_other_server">Un autre serveur Plex a répondu</string>
+    <string name="settings_server_test_no_answer">Pas de réponse à temps</string>
+    <string name="settings_server_test_refused">Connexion refusée</string>
+    <string name="settings_server_test_no_dns">Nom introuvable (DNS)</string>
+    <string name="settings_server_test_tls">Échec de la connexion sécurisée (%1$s)</string>
+    <string name="settings_server_test_failed">Échec (%1$s)</string>
+    <string name="settings_server_test_no_sign_in">Connectez-vous à Plex pour tester la connexion.</string>
+    <string name="settings_server_test_not_listed">plex.tv ne liste pas ce serveur pour votre compte.</string>
+    <string name="settings_server_test_plex_tv">Impossible d\'obtenir les adresses depuis plex.tv : %1$s</string>
+    <string name="settings_server_test_none">plex.tv ne donne aucune adresse pour ce serveur.</string>
 </resources>

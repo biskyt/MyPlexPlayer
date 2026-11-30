@@ -24,9 +24,9 @@ interface PlaylistDao {
     @Query("UPDATE playlist SET lastSyncAt = :at WHERE id = :id")
     suspend fun setLastSync(id: Long, at: Long)
 
-    // Only the address and its token: a sync or a rename that ends meanwhile keeps what it wrote.
-    @Query("UPDATE playlist SET server = :server, password = :password WHERE id = :id")
-    suspend fun setAddress(id: Long, server: String, password: String)
+    // Only the address, its token and its kind: a sync or a rename that ends meanwhile keeps what it wrote.
+    @Query("UPDATE playlist SET server = :server, password = :password, addressKind = :kind WHERE id = :id")
+    suspend fun setAddress(id: Long, server: String, password: String, kind: String?)
 
     /** When source [id] last synced (0: never; null: no such source). */
     @Query("SELECT lastSyncAt FROM playlist WHERE id = :id")
@@ -441,8 +441,11 @@ data class VodCard(
         }
 }
 
-private const val MOVIE_CARD = "SELECT streamId AS id, title, year, posterUrl AS imageUrl, NULL AS unwatched"
-private const val SERIES_CARD = "SELECT seriesId AS id, title, year, coverUrl AS imageUrl, unwatched"
+// Every column of VodCard, so that Room maps each one: the running time, episodes and progress are only the grids' (see
+// gridQuery), so they are NULL here, as VodCard's defaults are.
+private const val CARD_EXTRAS = "NULL AS durationSec, NULL AS episodes, NULL AS positionMs, NULL AS playedOfMs"
+private const val MOVIE_CARD = "SELECT streamId AS id, title, year, posterUrl AS imageUrl, NULL AS unwatched, $CARD_EXTRAS"
+private const val SERIES_CARD = "SELECT seriesId AS id, title, year, coverUrl AS imageUrl, unwatched, $CARD_EXTRAS"
 
 // Favourite movies and series of :pid (f is the favourite), and their order: the user's, else newest first.
 private const val MOVIE_FAVOURITES =

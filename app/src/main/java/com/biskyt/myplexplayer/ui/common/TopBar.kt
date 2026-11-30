@@ -71,7 +71,7 @@ import com.biskyt.myplexplayer.ui.theme.Palette
 import com.biskyt.myplexplayer.ui.theme.bd
 
 /** The menu, in order: Live TV last (a Plex library comes first). */
-enum class Tab(@StringRes val label: Int) {
+enum class Tab(@param:StringRes val label: Int) {
     HOME(R.string.common_tab_home),
     SERIES(R.string.common_tab_series),
     MOVIES(R.string.common_tab_movies),

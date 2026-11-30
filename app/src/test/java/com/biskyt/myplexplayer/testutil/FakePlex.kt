@@ -68,7 +68,7 @@ class FakePlex : AutoCloseable {
     /** The keys of the titles asked for with their extras (`includeExtras=1`), in order. */
     val extrasAsked: MutableList<String> = java.util.concurrent.CopyOnWriteArrayList()
 
-    /** Images by their path on the server (a thumb's), served through the image service; none: an empty reply. */
+    /** Images by their path on the server (a thumb's), served through the image service; none: not found (404). */
     @Volatile var images: (String) -> ByteArray? = { null }
 
     /**
@@ -283,8 +283,7 @@ class FakePlex : AutoCloseable {
                 continueWatching = continueWatching - request.requestUrl!!.queryParameter("ratingKey").orEmpty()
                 MockResponse()
             }
-            path == "/photo/:/transcode" ->
-                MockResponse().setBody(okio.Buffer().write(request.requestUrl!!.queryParameter("url")?.let(images) ?: ByteArray(0)))
+            path == "/photo/:/transcode" -> imageReply(request.requestUrl!!.queryParameter("url")?.let(images))
             path == "/video/:/transcode/universal/decision" -> {
                 val url = request.requestUrl!!
                 if (url.queryParameter("path").orEmpty().startsWith("/livetv/sessions/")) liveOffsets += url.queryParameter("offset")
@@ -1169,3 +1168,10 @@ suspend fun AppContainer.addSyncedHomePlex(plex: FakePlex): Long = addHomePlex(p
  * so that the server streams it instead ([Unreadable]).
  */
 enum class FileReply { Missing, Empty, Silent, Unreadable }
+
+/**
+ * An image the image service serves: [bytes], or for an image not given, not found, as on a server. An empty picture
+ * would reach the decoder, which then prints "Failed to create image decoder" under Robolectric.
+ */
+private fun imageReply(bytes: ByteArray?): MockResponse =
+    bytes?.let { MockResponse().setBody(okio.Buffer().write(it)) } ?: MockResponse().setResponseCode(404)

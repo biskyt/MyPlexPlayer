@@ -151,7 +151,9 @@ fun AppRoot() {
         val hasPlaylist = s.activePlaylistId != 0L
         // The browsing screens' background follows the card with focus (see AmbientBackground).
         val ambience = remember { Ambience() }
-        val barsHidden = systemBarsHidden(nav.current.screen, s.fullScreen)
+        // A real TV, whatever layout is chosen (one look: it asks the system).
+        val realTv = remember(activity) { activity?.looksLikeTv() == true }
+        val barsHidden = systemBarsHidden(nav.current.screen, s.fullScreen, realTv)
         // The background fills the screen, also behind the system bars where they show.
         Box(Modifier.fillMaxSize().background(Palette.background)) {
             AmbientBackground(ambience, s.backdropLevel, shown = nav.current.screen.hasAmbience)
@@ -162,7 +164,7 @@ fun AppRoot() {
                     .windowInsetsPadding(if (barsHidden) WindowInsets.displayCutout else BarsAndCutout)
                     .guideButton(nav, hasPlaylist, container.liveTvShown)
             ) {
-                PhoneOrientation(nav.current.screen)
+                PhoneOrientation(nav.current.screen, realTv)
                 CompositionLocalProvider(LocalBarsHidden provides barsHidden) {
                     NavHost(nav) { screen ->
                         // Only the screens that show the background tell it which card has focus: Home's cards do not.
@@ -370,15 +372,13 @@ private val TOAST_GAP = 24.dp
 
 /**
  * Hides a touch screen's system bars while watching, and shows them on the other screens unless the user chose full
- * screen (see barsHiddenOn); returns whether they are hidden. A TV has none: true, as before.
+ * screen or the TV's layout (see barsHiddenOn); returns whether they are hidden. A TV has none: true, as before.
  */
 @Composable
-private fun systemBarsHidden(screen: Screen, fullScreen: Boolean): Boolean {
+private fun systemBarsHidden(screen: Screen, fullScreen: Boolean, tv: Boolean): Boolean {
     val activity = LocalActivity.current as? MainActivity
-    // A TV box that says it has a touch screen keeps its bars hidden, as before.
-    val tv = remember(activity) { activity?.looksLikeTv() == true }
-    // The TV's layout on a touch screen too: its canvas is as wide as the window, so no bars may take room from it.
-    val hidden = !LocalTouch.current || tv || LocalFormFactor.current.isTv || barsHiddenOn(screen.isPlayback, fullScreen)
+    // A TV box ([tv]) that says it has a touch screen keeps its bars hidden, as before.
+    val hidden = !LocalTouch.current || tv || barsHiddenOn(screen.isPlayback, fullScreen, LocalFormFactor.current.isTv)
     // At once (not a frame later), as the screen changes.
     SideEffect { activity?.barsHidden = hidden }
     return hidden
@@ -390,11 +390,10 @@ private fun systemBarsHidden(screen: Screen, fullScreen: Boolean): Boolean {
  * sideways; the TV's layout chosen on a touch screen sideways. A real TV is left as it is.
  */
 @Composable
-private fun PhoneOrientation(screen: Screen) {
+private fun PhoneOrientation(screen: Screen, tv: Boolean) {
     val form = LocalFormFactor.current
     val activity = LocalActivity.current ?: return
-    // A real TV is never turned, whichever layout is chosen.
-    val tv = remember(activity) { activity.looksLikeTv() }
+    // A real TV ([tv]) is never turned, whichever layout is chosen.
     LaunchedEffect(screen, form, tv) {
         if (tv) return@LaunchedEffect
         activity.requestedOrientation = when (form) {
