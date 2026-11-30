@@ -23,6 +23,7 @@ import com.biskyt.myplexplayer.ui.common.BoardPanelTitle
 import com.biskyt.myplexplayer.ui.common.ItemAction
 import com.biskyt.myplexplayer.ui.common.formatDate
 import com.biskyt.myplexplayer.ui.common.rememberFirstFocus
+import com.biskyt.myplexplayer.ui.theme.LocalFormFactor
 import com.biskyt.myplexplayer.ui.theme.bd
 import com.biskyt.myplexplayer.ui.vod.ScoresRow
 import com.biskyt.myplexplayer.ui.vod.filledFrom
@@ -91,7 +92,8 @@ fun EpisodeDescription(d: DescribedEpisode, modifier: Modifier = Modifier) {
 /** [EpisodeDescription] in a side panel (the series page's), focused so that Back reaches the panel and closes it. */
 @Composable
 fun EpisodeDescriptionPanel(d: DescribedEpisode, onDismiss: () -> Unit) {
-    BoardPanel(onDismiss, dim = false, scroll = false) {
+    // On a phone it scrolls: its text is larger there (see LocalPhonePanel), and the sheet is 85 % of the screen at most.
+    BoardPanel(onDismiss, dim = false, scroll = !LocalFormFactor.current.isTv) {
         EpisodeDescription(d, rememberFirstFocus().focusable())
     }
 }

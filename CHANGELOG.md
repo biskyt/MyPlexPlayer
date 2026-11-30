@@ -2,6 +2,11 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.24.0
+- On a phone, the text in options and description panels is larger.
+- An unfolded phone held upright gives the episodes more room.
+- A series with one season shows its season button.
+
 ## 1.23.1
 - A backup now keeps your Plex sign-in.
 - After a restore with no Plex sign-in, the app asks you to sign in.

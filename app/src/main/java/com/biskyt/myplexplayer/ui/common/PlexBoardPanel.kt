@@ -134,9 +134,8 @@ fun BoardActionsPanel(
             return@BoardPanel
         }
         val labels = optionLabels(actions)
-        // Not while the focus is in the more options: a new or renamed option does not take it from them. Follow then
-        // leaves the composition, so its effect runs again when the focus comes back to the options.
-        if (!inMore.value) focus.Follow(labels)
+        // Paused while the focus is in the more options: a new or renamed option does not take it from them.
+        focus.Follow(labels, active = !inMore.value)
         actions.forEachIndexed { i, a ->
             if (a is ItemAction.Confirmed) {
                 focus.Row(labels, i) { requester, _ ->
