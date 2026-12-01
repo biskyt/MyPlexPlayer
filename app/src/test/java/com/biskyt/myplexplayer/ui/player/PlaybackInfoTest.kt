@@ -8,6 +8,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
 import com.biskyt.myplexplayer.testutil.PlainApp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -47,17 +48,29 @@ class PlaybackInfoTest {
     }
 
     @Test
-    fun `the panel lists the playback format, picture, decoder, sound, output, download speed, dropped frames and buffer`() {
-        val lines = playbackInfo(playing(hdr10, sound), "Direct Play", "OMX.hevc", "Passthrough", dropped = 2, downloadBps = 43_000_000) +
-            bufferLine(12_400)
+    fun `the panel lists the playback format, file, picture, decoder, sound, output, download speed, dropped frames and buffer`() {
+        val lines =
+            playbackInfo(
+                playing(hdr10, sound),
+                "Direct Play",
+                "File: 6.2 GB · 9.4 Mbit/s",
+                "OMX.hevc",
+                "Passthrough",
+                dropped = 2,
+                recentBps = 43_000_000,
+                averageBps = 21_400_000
+            ) +
+                bufferLine(12_400)
         assertEquals(
             listOf(
                 "Playback format: Direct Play",
+                "File: 6.2 GB · 9.4 Mbit/s",
                 "Video: 3840×1600 · HEVC · HDR10 · 25 fps",
                 "Video decoder: OMX.hevc",
                 "Audio: Dolby Digital Plus · 6ch · English",
                 "Audio output: Passthrough",
                 "Download speed: 43.0 Mbit/s",
+                "Average download speed: 21.4 Mbit/s",
                 "Dropped frames: 2",
                 "Buffered ahead: 12 s",
             ),
@@ -66,7 +79,19 @@ class PlaybackInfoTest {
     }
 
     @Test
-    fun `before anything plays, the picture is unknown and the rest left out`() {
-        assertEquals(listOf("Video: unknown"), playbackInfo(Tracks.EMPTY, null, null, "", null))
+    fun `before anything plays, the picture and the speeds are unknown and the rest left out`() {
+        assertEquals(
+            listOf("Video: unknown", "Download speed: not known yet", "Average download speed: not known yet"),
+            playbackInfo(Tracks.EMPTY, null, null, null, "", null)
+        )
+    }
+
+    @Test
+    fun `the file line gives the file's size and average bit rate, and is left out when neither is known`() {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        val line = fileLine(context, 6_200_000_000, 9_400)!!
+        assertTrue(line, line.startsWith("File: 6.2") && line.endsWith(" GB · 9.4 Mbit/s"))
+        assertEquals("File: 9.4 Mbit/s", fileLine(context, null, 9_400))
+        assertEquals(null, fileLine(context, null, null))
     }
 }

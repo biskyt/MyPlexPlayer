@@ -2,12 +2,15 @@
 
 package com.biskyt.myplexplayer.ui.player
 
+import android.content.Context
+import android.text.format.Formatter
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import com.biskyt.myplexplayer.AppText
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
 import com.biskyt.myplexplayer.player.channelLayout
@@ -19,22 +22,45 @@ import com.biskyt.myplexplayer.ui.vod.bitrate
 import java.util.Locale
 
 /**
- * What the Playback info panel lists, a line each: the playback format ([how]: Plex only), the picture and its
- * [decoder], the sound and where it goes ([audioOutput]), the download speed ([downloadBps], in bits a second, once the
- * player has an estimate) and frames [dropped].
+ * What the Playback info panel lists, a line each: the playback format ([how]: Plex only), the [file] (see
+ * [fileLine]), the picture and its
+ * [decoder], the sound and where it goes ([audioOutput]), the download speed now and on average ([recentBps],
+ * [averageBps], in bits a second; "not known yet" until then) and frames [dropped].
  */
 @Suppress("LongParameterList") // one for each line it may list
-fun playbackInfo(tracks: Tracks, how: String?, decoder: String?, audioOutput: String, dropped: Int?, downloadBps: Long = 0): List<String> =
-    listOfNotNull(
-        how?.let { appString(R.string.player_info_playback, it) },
-        selectedFormat(tracks, C.TRACK_TYPE_VIDEO)?.let { appString(R.string.player_info_video, video(it)) }
-            ?: appString(R.string.player_video_unknown),
-        decoder?.let { appString(R.string.player_info_decoder, it) },
-        selectedFormat(tracks, C.TRACK_TYPE_AUDIO)?.let { appString(R.string.player_info_audio, audio(it)) },
-        audioOutput.takeIf { it.isNotEmpty() }?.let { appString(R.string.player_audio_output, it) },
-        downloadBps.takeIf { it > 0 }?.let { appString(R.string.player_info_download, bitrate((it / BPS_PER_KBPS).toInt())) },
-        dropped?.let { appString(R.string.player_info_dropped, it) },
-    )
+fun playbackInfo(
+    tracks: Tracks,
+    how: String?,
+    file: String?,
+    decoder: String?,
+    audioOutput: String,
+    dropped: Int?,
+    recentBps: Long? = null,
+    averageBps: Long? = null,
+): List<String> = listOfNotNull(
+    how?.let { appString(R.string.player_info_playback, it) },
+    file,
+    selectedFormat(tracks, C.TRACK_TYPE_VIDEO)?.let { appString(R.string.player_info_video, video(it)) }
+        ?: appString(R.string.player_video_unknown),
+    decoder?.let { appString(R.string.player_info_decoder, it) },
+    selectedFormat(tracks, C.TRACK_TYPE_AUDIO)?.let { appString(R.string.player_info_audio, audio(it)) },
+    audioOutput.takeIf { it.isNotEmpty() }?.let { appString(R.string.player_audio_output, it) },
+    appString(R.string.player_info_download, recentBps?.let(::bps) ?: appString(R.string.player_info_unknown)),
+    appString(R.string.player_info_download_average, averageBps?.let(::bps) ?: appString(R.string.player_info_unknown)),
+    dropped?.let { appString(R.string.player_info_dropped, it) },
+)
+
+private fun bps(bits: Long) = bitrate((bits / BPS_PER_KBPS).toInt())
+
+/** "File: 6.2 GB · 9.4 Mbit/s": the file's [sizeBytes] and its average bit rate ([kbps]); null when neither is known. */
+fun fileLine(context: Context, sizeBytes: Long?, kbps: Int?): String? = listOfNotNull(
+    sizeBytes?.takeIf {
+        it > 0
+    }?.let { Formatter.formatFileSize(AppText.inLanguage(context), it) },
+    kbps?.takeIf { it > 0 }?.let(::bitrate)
+)
+    .takeIf { it.isNotEmpty() }
+    ?.let { appString(R.string.player_info_file, it.joinToString(" · ")) }
 
 /** "3840×2160 · HEVC · Dolby Vision · 23.976 fps". */
 internal fun video(f: Format): String = listOfNotNull(

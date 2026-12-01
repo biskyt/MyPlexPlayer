@@ -133,5 +133,8 @@
     <string name="player_description">Episode description</string>
     <string name="player_info_buffer">Buffered ahead: %1$d s</string>
     <string name="player_info_download">Download speed: %1$s</string>
+    <string name="player_info_download_average">Average download speed: %1$s</string>
+    <string name="player_info_unknown">not known yet</string>
+    <string name="player_info_file">File: %1$s</string>
     <string name="player_playback_heading">Playback</string>
 </resources>

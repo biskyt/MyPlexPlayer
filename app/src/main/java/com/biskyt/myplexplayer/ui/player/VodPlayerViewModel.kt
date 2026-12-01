@@ -15,6 +15,7 @@ import com.biskyt.myplexplayer.appString
 import com.biskyt.myplexplayer.core.player.OverlayState
 import com.biskyt.myplexplayer.core.plex.PlexException
 import com.biskyt.myplexplayer.core.plex.PlexMarker
+import com.biskyt.myplexplayer.core.plex.PlexMediaInfo
 import com.biskyt.myplexplayer.core.plex.SkipPill
 import com.biskyt.myplexplayer.core.plex.skipPill
 import com.biskyt.myplexplayer.core.tmdb.TmdbCredits
@@ -290,6 +291,8 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
                 else -> appString(R.string.player_info_direct_stream)
             }
         }
+
+    override val media: PlexMediaInfo? get() = current?.stream?.plex?.media
 
     override fun beforeLeaving() = save(stopped = true)
 

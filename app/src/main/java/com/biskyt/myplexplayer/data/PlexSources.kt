@@ -928,8 +928,11 @@ class PlexPlayback(
     /** Its scores, who's in it, and who directed and wrote it, as the server lists them (an episode's are its own). */
     val facts: EpisodeFacts by lazy { episodeFactsOf(client, item) }
 
+    /** The file's details for Playback info: its container ("MKV"), size and average bit rate, as the server lists them. */
+    val media: PlexMediaInfo? by lazy { PlexMediaInfo.of(item) }
+
     /** The file's container, as Playback info names it ("MKV"), if the server says. */
-    val container: String? by lazy { PlexMediaInfo.containerOf(item) }
+    val container: String? get() = media?.container
 
     /** Whether the server has been asked to stream the file ([directStream]), until [close]. */
     @Volatile var streaming = false

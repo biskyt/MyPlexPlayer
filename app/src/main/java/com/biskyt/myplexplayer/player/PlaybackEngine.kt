@@ -79,10 +79,6 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
         override fun onLoadCompleted(eventTime: AnalyticsListener.EventTime, info: LoadEventInfo, data: MediaLoadData) =
             note(info, empty = info.bytesLoaded == 0L)
 
-        override fun onBandwidthEstimate(eventTime: AnalyticsListener.EventTime, loadMs: Int, bytes: Long, bitrateEstimate: Long) {
-            downloadBps = bitrateEstimate
-        }
-
         override fun onVideoDecoderInitialized(
             eventTime: AnalyticsListener.EventTime,
             name: String,
@@ -111,9 +107,8 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
         }
     }
 
-    /** The player's estimate of the download speed, in bits a second (0 until its first estimate): for Stream info. */
-    @Volatile var downloadBps = 0L
-        private set
+    /** The stream's download speed, counted only while Playback info is open (see [DownloadRate]). */
+    val downloadRate = DownloadRate()
 
     /** The name of the video decoder in use ("c2.amlogic.avc.decoder"), once one has started: for Stream info. */
     @Volatile var videoDecoder: String? = null
@@ -127,6 +122,7 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(10_000)
         .setReadTimeoutMs(READ_TIMEOUT_MS.toInt())
+        .setTransferListener(downloadRate)
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory())
         .setLoadControl(loadControl(settings.bufferSize))
@@ -341,6 +337,7 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
         rebufferMs: Long = if (live) REBUFFER_MS else ON_DEMAND_REBUFFER_MS,
     ) {
         stalls.newStream()
+        if (downloadRate.on) downloadRate.start() // a new stream's speed, while Playback info stays open
         streamFirstPictureMs = firstPictureMs
         stalls.startMs = firstPictureMs
         stalls.rebufferMs = rebufferMs

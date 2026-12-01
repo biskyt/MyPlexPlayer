@@ -516,6 +516,11 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     `PlaybackEngine.loadControl`'s byte limit from them, and 5 s ahead after a pause to load. The manifest had
     `largeHeap="false"` already. Left out: its phone tests' qualifiers with "+" (this app's phone tests check the US
     texts, such as "Season 1").
+  - In 1.24.2, by hand: 1.45.0 (`e60836a`; merge `c202efe`): `player/DownloadRate.kt` and `DownloadRateTest` as they
+    are, the engine's `setTransferListener(downloadRate)` and its `start()` in `play()`, and the speed now and on
+    average in Playback info ("not known yet" until known). The Playback info sheet starts the count and stops it in a
+    `finally` (the owner, 2026-12-01: counted only while the panel is open; `PlaybackInfoUiTest`). This app's own: the
+    "File" line, the file's size and average bit rate from Plex (`PlexPlayback.media`), in the app's language.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
