@@ -164,6 +164,10 @@ dependencies {
     // Only for SubtitleView: the Compose video surface draws no subtitles.
     implementation(libs.media3.ui)
     implementation(libs.media3.ffmpeg.decoder)
+    implementation(libs.media3.datasource.okhttp)
+    implementation(libs.media3.datasource.cronet)
+    implementation(libs.cronet.embedded)
+    implementation(libs.okhttp)
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

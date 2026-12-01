@@ -131,7 +131,7 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
 
     /** The Playback info panel's lines, as playback stands now. */
     fun info(): List<String> = playbackInfo(tracks, playsHow, videoDecoder, audioLabel, engine?.droppedFrames(), engine?.downloadBps ?: 0) +
-        listOfNotNull(engine?.player?.totalBufferedDuration?.let(::bufferLine))
+        listOfNotNull(engine?.player?.totalBufferedDuration?.let(::bufferLine), engine?.httpName?.let { "Download with: $it (test)" })
 
     /** Before an action replaces the player with another screen (e.g. saves how far a movie got). */
     open fun beforeLeaving() = Unit

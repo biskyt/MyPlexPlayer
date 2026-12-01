@@ -23,6 +23,9 @@ import kotlinx.serialization.Serializable
 
 enum class BufferSize { SMALL, NORMAL, LARGE }
 
+/** Test build only: the HTTP code that downloads a stream. */
+enum class DownloadWith { ANDROID, OKHTTP, CRONET }
+
 /**
  * The screens' layout (the owner, 2026-11-25): found from the device (the default), or the TV's or the phone's whatever
  * the device is (see FormFactor).
@@ -44,6 +47,7 @@ data class Settings(
     /** Empty means "follow the TV's system language". */
     val subtitleLanguage: String = "",
     val bufferSize: BufferSize = BufferSize.NORMAL,
+    val downloadWith: DownloadWith = DownloadWith.ANDROID,
     val startOnLastChannel: Boolean = false,
     /** Up and down on the remote change channel while watching (else only the channel buttons do). */
     val zapWithUpDown: Boolean = false,
@@ -95,6 +99,7 @@ class SettingsRepository(private val context: Context) {
         val subtitleMode = stringPreferencesKey("subtitle_mode")
         val subtitleLang = stringPreferencesKey("subtitle_lang")
         val buffer = stringPreferencesKey("buffer")
+        val downloadWith = stringPreferencesKey("download_with")
         val startLast = booleanPreferencesKey("start_last")
         val zapUpDown = booleanPreferencesKey("zap_up_down")
         val lastChannel = longPreferencesKey("last_channel")
@@ -151,6 +156,7 @@ class SettingsRepository(private val context: Context) {
             subtitleMode = enumOr(this[K.subtitleMode], d.subtitleMode),
             subtitleLanguage = valueOr(K.subtitleLang, d.subtitleLanguage),
             bufferSize = enumOr(this[K.buffer], d.bufferSize),
+            downloadWith = enumOr(this[K.downloadWith], d.downloadWith),
             startOnLastChannel = valueOr(K.startLast, d.startOnLastChannel),
             zapWithUpDown = valueOr(K.zapUpDown, d.zapWithUpDown),
             lastChannelId = valueOr(K.lastChannel, d.lastChannelId),
@@ -188,6 +194,7 @@ class SettingsRepository(private val context: Context) {
             prefs[K.subtitleMode] = s.subtitleMode.name
             prefs[K.subtitleLang] = s.subtitleLanguage
             prefs[K.buffer] = s.bufferSize.name
+            prefs[K.downloadWith] = s.downloadWith.name
             prefs[K.startLast] = s.startOnLastChannel
             prefs[K.zapUpDown] = s.zapWithUpDown
             prefs[K.lastChannel] = s.lastChannelId

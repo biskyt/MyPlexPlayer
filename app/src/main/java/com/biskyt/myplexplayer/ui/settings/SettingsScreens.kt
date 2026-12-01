@@ -286,6 +286,12 @@ fun PlaybackSettingsScreen() {
             )
         }
         item {
+            // Test build only, in English.
+            CycleSettingRow("Download with (test)", "The HTTP code that downloads the video", s.downloadWith.name, { d ->
+                vm.update { it.copy(downloadWith = com.biskyt.myplexplayer.data.DownloadWith.entries.cycle(it.downloadWith, d)) }
+            })
+        }
+        item {
             SettingRow(stringResource(R.string.settings_start_last), stringResource(R.string.settings_start_last_help), {
                 vm.update { it.copy(startOnLastChannel = !it.startOnLastChannel) }
             }) {

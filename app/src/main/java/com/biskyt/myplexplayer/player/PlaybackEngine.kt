@@ -122,11 +122,39 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
     /** Whether the last reply for [url], read from the start, had no data at all. */
     fun sentNothing(url: String?) = url != null && url == emptyReply
 
-    private val http = DefaultHttpDataSource.Factory()
+    private val http: androidx.media3.datasource.HttpDataSource.Factory = when (settings.downloadWith) {
+        com.biskyt.myplexplayer.data.DownloadWith.OKHTTP -> androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(
+            okhttp3.OkHttpClient.Builder()
+                .connectTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                .readTimeout(READ_TIMEOUT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .build()
+        ).setUserAgent(USER_AGENT)
+        com.biskyt.myplexplayer.data.DownloadWith.CRONET ->
+            androidx.media3.datasource.cronet.CronetUtil.buildCronetEngine(context, USER_AGENT, false)?.let { engine ->
+                androidx.media3.datasource.cronet.CronetDataSource.Factory(engine, java.util.concurrent.Executors.newSingleThreadExecutor())
+                    .setUserAgent(USER_AGENT)
+                    .setConnectionTimeoutMs(10_000)
+                    .setReadTimeoutMs(READ_TIMEOUT_MS.toInt())
+            } ?: androidHttp()
+        com.biskyt.myplexplayer.data.DownloadWith.ANDROID -> androidHttp()
+    }
+
+    /** Which HTTP code downloads the streams: for Playback info (test build). */
+    val httpName: String = http.javaClass.name.substringAfterLast('.').substringBefore("DataSource")
+
+    private fun androidHttp() = DefaultHttpDataSource.Factory()
         .setUserAgent(USER_AGENT)
         .setAllowCrossProtocolRedirects(true)
         .setConnectTimeoutMs(10_000)
         .setReadTimeoutMs(READ_TIMEOUT_MS.toInt())
+
+    private fun userAgent(ua: String) {
+        when (val h = http) {
+            is DefaultHttpDataSource.Factory -> h.setUserAgent(ua)
+            is androidx.media3.datasource.okhttp.OkHttpDataSource.Factory -> h.setUserAgent(ua)
+            is androidx.media3.datasource.cronet.CronetDataSource.Factory -> h.setUserAgent(ua)
+        }
+    }
 
     val player: ExoPlayer = ExoPlayer.Builder(context, renderersFactory())
         .setLoadControl(loadControl(settings.bufferSize))
@@ -358,7 +386,7 @@ class PlaybackEngine(private val context: Context, private val settings: Setting
         outputFor = null
         started = false
         currentInferred = hls == null && url !in hlsUrls
-        http.setUserAgent(userAgent ?: USER_AGENT)
+        userAgent(userAgent ?: USER_AGENT)
         http.setDefaultRequestProperties(if (referrer != null) headers + ("Referer" to referrer) else headers)
         val asHls = hls ?: (url in hlsUrls)
         val item = MediaItem.Builder().setUri(url).apply { if (asHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build()
