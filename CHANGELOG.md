@@ -2,6 +2,10 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.24.2
+- Playback info shows the download speed now and on average.
+- Playback info shows the file's size and average bitrate.
+
 ## 1.24.1
 - The player loads more ahead when the device has free memory.
 - After a pause to load, the player waits for 5 seconds of video.

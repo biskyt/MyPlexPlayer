@@ -27,6 +27,7 @@ import com.biskyt.myplexplayer.core.player.OverlayState
 import com.biskyt.myplexplayer.core.player.PlayerAction
 import com.biskyt.myplexplayer.core.player.RemoteKey
 import com.biskyt.myplexplayer.core.player.scrubTarget
+import com.biskyt.myplexplayer.core.plex.PlexMediaInfo
 import com.biskyt.myplexplayer.data.Settings
 import com.biskyt.myplexplayer.data.db.ChannelProgramme
 import com.biskyt.myplexplayer.player.PlaybackEngine
@@ -129,8 +130,20 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
     /** How what's playing reaches the player, for Playback info (on-demand: as the file, or streamed by the server). */
     protected open val playsHow: String? get() = null
 
+    /** The file playing, for Playback info's File line (Plex only). */
+    protected open val media: PlexMediaInfo? get() = null
+
     /** The Playback info panel's lines, as playback stands now. */
-    fun info(): List<String> = playbackInfo(tracks, playsHow, videoDecoder, audioLabel, engine?.droppedFrames(), engine?.downloadBps ?: 0) +
+    fun info(): List<String> = playbackInfo(
+        tracks,
+        playsHow,
+        media?.let { fileLine(appContext, it.sizeBytes, it.bitrateKbps) },
+        videoDecoder,
+        audioLabel,
+        engine?.droppedFrames(),
+        engine?.downloadRate?.recentBps(),
+        engine?.downloadRate?.averageBps(),
+    ) +
         listOfNotNull(engine?.player?.totalBufferedDuration?.let(::bufferLine))
 
     /** Before an action replaces the player with another screen (e.g. saves how far a movie got). */

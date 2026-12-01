@@ -187,11 +187,18 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                     item { Header(stringResource(R.string.player_info), null) }
                     // Focusable, so the remote's keys (Back, play/pause) reach the panel.
                     item {
-                        // Read again each second: the dropped frames count isn't state.
-                        val second by produceState(0) {
-                            while (true) {
-                                delay(1_000)
-                                value = value + 1
+                        // Read again each second: the dropped frames count isn't state. The download speed is counted
+                        // only while the panel is open.
+                        val rate = vm.engine?.downloadRate
+                        val second by produceState(0, rate) {
+                            rate?.start()
+                            try {
+                                while (true) {
+                                    delay(1_000)
+                                    value = value + 1
+                                }
+                            } finally {
+                                rate?.stop()
                             }
                         }
                         Column(first.focusable(), verticalArrangement = Arrangement.spacedBy(6.bd)) {
