@@ -6,7 +6,8 @@ set -euo pipefail
 version="$1"
 # The newest published release before this one; none (the first release) means every section from this version down.
 # Listed first, on its own: a failure to list them must stop here, not pass for "no earlier release".
-releases=$(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName')
+# A guard: the test-build pre-release (test-build.yml) is not a version.
+releases=$(gh release list --exclude-drafts --limit 50 --json tagName --jq '.[].tagName | select(startswith("v"))')
 previous=$({
   sed 's/^v//' <<< "$releases"
   echo "$version"
