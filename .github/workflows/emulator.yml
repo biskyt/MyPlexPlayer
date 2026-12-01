@@ -19,6 +19,7 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/release-notes.yml"
       - ".github/workflows/play-upload.yml"
+      - ".github/workflows/test-build.yml"
       - ".github/actions/**"
       - ".github/scripts/release-notes.sh"
       - ".github/scripts/play-notes.py"

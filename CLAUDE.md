@@ -548,8 +548,15 @@ See also:
   - Apply their findings, or note why one is skipped.
   - Never commit first and review afterwards.
   - Spikes (`spikes/`) don't need them (the owner, 2026-10-30: only the main app is reviewed).
-- **No test APKs unless asked.** CI builds no APK on pushes; APKs are built only for release tags. Build a debug APK
-  only when the owner asks for one.
+- **No test APKs unless asked.** CI builds no APK on pushes; APKs are built only for release tags and by the Test build
+  workflow below. Build a debug APK only when the owner asks for one.
+  - To give the owner a test APK (the owner, 2026-12-01), push the test code to the working branch and start the **Test
+    build** workflow (`test-build.yml`, input `note`) on that branch: `gh api -X POST
+    repos/biskyt/MyPlexPlayer/actions/workflows/test-build.yml/dispatches -f ref=<branch> -f inputs[note]=<why>`. It
+    replaces the pre-release `test-build`, so the link the Fire TV's Downloader app takes stays the same:
+    `https://github.com/biskyt/MyPlexPlayer/releases/download/test-build/MyPlexPlayer-test.apk`. The workflow
+    builds with `-PtestBuild=<version code>` (`app/build.gradle.kts`), so the APK installs next to the released app as
+    "MyPlexPlayer test", and a newer one installs over an older one. Its backup file is the released app's own file. Test-only code never goes to `main`: restart the branch from `origin/main` afterwards.
 - **Steer clear of any reference to, or hint of, piracy.** This applies to code, docs, store text, changelog and commit messages.
 - **Keep overhead and risk low.** Prefer small, well-tested changes, and don't widen a release on your own initiative.
 - **Flaky tests must be root-caused and fixed.**

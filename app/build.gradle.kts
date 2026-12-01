@@ -19,6 +19,7 @@ android {
         versionName = "1.24.1"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
     }
 
     // Only the languages the app has words for (AppText.languages): libraries' others would add size for nothing.
@@ -56,6 +57,12 @@ android {
         // -PemulatorAbi=x86_64; other debug builds stay as devices get them.
         debug {
             providers.gradleProperty("emulatorAbi").orNull?.let { ndk { abiFilters += it } }
+            // A test APK for the owner (test-build.yml, -PtestBuild): it installs next to the released app.
+            if (providers.gradleProperty("testBuild").isPresent) {
+                applicationIdSuffix = ".test"
+                versionNameSuffix = "-test"
+                manifestPlaceholders["appLabel"] = "MyPlexPlayer test"
+            }
         }
         release {
             isMinifyEnabled = true
@@ -119,6 +126,10 @@ android {
 androidComponents {
     beforeVariants(selector().withBuildType("release")) {
         it.hostTests[com.android.build.api.variant.HostTestBuilder.UNIT_TEST_TYPE]?.enable = false
+    }
+    // A test APK's version code (test-build.yml: 1 000 000 and the run number) always goes up, so a newer one installs.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        providers.gradleProperty("testBuild").orNull?.toIntOrNull()?.let { code -> variant.outputs.forEach { it.versionCode.set(code) } }
     }
 }
 
