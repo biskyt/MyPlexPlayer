@@ -64,8 +64,8 @@ import com.biskyt.myplexplayer.ui.common.formatDay
 import com.biskyt.myplexplayer.ui.common.formatDayTime
 import com.biskyt.myplexplayer.ui.common.formatRange
 import com.biskyt.myplexplayer.ui.common.formatTime
-import com.biskyt.myplexplayer.ui.common.isLive
 import com.biskyt.myplexplayer.ui.common.numberLabel
+import com.biskyt.myplexplayer.ui.common.onNow
 import com.biskyt.myplexplayer.ui.common.rememberMinuteClock
 import com.biskyt.myplexplayer.ui.common.rememberRecordings
 import com.biskyt.myplexplayer.ui.live.ChannelOptionsSheet
@@ -334,12 +334,13 @@ private fun GuideRow(
                 val title = cellTitle(null, stringResource(R.string.common_no_guide).takeIf { programmes != null })
                 ProgrammeBlock(width(end - start), title, null, live = true, null, { onTap(null) }, { onLongTap(null) })
             } else {
+                val current = programmes.orEmpty().onNow(now) // one programme on now, also when they overlap
                 var at = start
                 drawn.forEach { b ->
                     val p = b.programme
                     if (b.from > at) Spacer(Modifier.width(width(b.from - at)))
                     val mark = recordings.mark(p.guid, p.showGuid, p.startMs)
-                    ProgrammeBlock(width(b.to - b.from), cellTitle(p, null), p, p.isLive(now), mark, { onTap(p) }, { onLongTap(p) })
+                    ProgrammeBlock(width(b.to - b.from), cellTitle(p, null), p, p === current, mark, { onTap(p) }, { onLongTap(p) })
                     at = b.to
                 }
             }

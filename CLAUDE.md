@@ -521,6 +521,19 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     average in Playback info ("not known yet" until known). The Playback info sheet starts the count and stops it in a
     `finally` (the owner, 2026-12-01: counted only while the panel is open; `PlaybackInfoUiTest`). This app's own: the
     "File" line, the file's size and average bit rate from Plex (`PlexPlayback.media`), in the app's language.
+  - In 1.25.0: from 1.48.0 (`5dc2e1d`), only one programme on now when a guide's programmes overlap (`onNow` in
+    Format.kt, `OnNowTest`; here also in `PhoneGuide` and `NowNextLoader`). From 1.49.0 (`cfa8401`; merge `06fcfca`):
+    - Taken as MyTVPlayer has them: `SpareMemory.kt` (used by `BufferBytes`), `player/FrameRateMatch.kt`,
+      `ChooseModeTest` and `MatchFrameRateTest`. "Match frame rate" in Settings › Playback (key `match_frame_rate`, off
+      by default). `MatchFrameRate` in `PlayerFrame`.
+    - Playback info's Screen line: `ScreenInfo` is in PlaybackInfo.kt here (MyTVPlayer's StreamInfo.kt), and the
+      INFO sheet passes it to `info(screen)`.
+    - The baseline profile: the `:baselineprofile` module, `benchmark.yml` (by hand only) and
+      `app/src/release/generated/baselineProfiles/baseline-prof.txt`. Here the journeys sign in to `PlexTvStandIn`
+      (in the benchmark's process), with the real Plex Media Server that `start-plex.sh` starts on the runner. The
+      benchmark builds' own app class, `BenchmarkApp` (`app/src/benchmark`, set in `finalizeDsl`), sends plex.tv's
+      requests to that stand-in: release and debug builds do not have it. Left out: its guide scroll benchmark and
+      channel change times (no Live TV on that server), and its catch-up, playlist and Room callback parts.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
@@ -980,6 +993,6 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
   `play-upload.yml`. Production is promoted by hand in Play Console. Amazon updates go with the Amazon upload workflow (`amazon-upload.yml`, see RELEASING.md), not yet run by the release. User-facing text never says "provider":
   a Plex server is the user's own (the owner, 2026-11-01).
 - **Emulator smoke tests** on CI for pull requests (`.github/workflows/emulator.yml`: Android TV 7.1, Android TV 9 and Google TV 16).
-  Tests live in `app/src/androidTest`; the debug build adds an x86/x86_64 ABI only with `-PemulatorAbi=<arch>`.
+  Tests live in `app/src/androidTest`; every build type adds an x86/x86_64 ABI only with `-PemulatorAbi=<arch>`.
   `.github/scripts/start-emulator.sh` boots the emulator itself: Google TV 16 drops off adb for a second or two after
   boot, which the usual runner action doesn't wait out.

@@ -5,6 +5,7 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.roborazzi)
+    alias(libs.plugins.baselineprofile)
 }
 
 android {
@@ -15,9 +16,14 @@ android {
         applicationId = "com.biskyt.myplexplayer"
         minSdk = libs.versions.minSdk.get().toInt()
         targetSdk = 36
-        versionCode = 120
-        versionName = "1.24.2"
+        versionCode = 121
+        versionName = "1.25.0"
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
+        // TV boxes and phones are ARM. The emulator runs on CI (x86 or x86_64) ask for their ABI too:
+        // -PemulatorAbi=x86_64. This is for every build type, because the benchmark builds (benchmarkRelease and
+        // nonMinifiedRelease, see the :baselineprofile module) are made from release. Builds without it stay as devices
+        // get them.
+        providers.gradleProperty("emulatorAbi").orNull?.let { ndk { abiFilters += it } }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         manifestPlaceholders["appLabel"] = "@string/app_name"
     }
@@ -53,10 +59,7 @@ android {
     }
 
     buildTypes {
-        // TV boxes and phones are ARM. The emulator smoke tests on CI (x86 or x86_64) ask for theirs too:
-        // -PemulatorAbi=x86_64; other debug builds stay as devices get them.
         debug {
-            providers.gradleProperty("emulatorAbi").orNull?.let { ndk { abiFilters += it } }
             // A test APK for the owner (test-build.yml, -PtestBuild): it installs next to the released app.
             if (providers.gradleProperty("testBuild").isPresent) {
                 applicationIdSuffix = ".test"
@@ -144,6 +147,10 @@ ksp {
 
 dependencies {
     coreLibraryDesugaring(libs.desugar.jdk.libs)
+    // The baseline profile (the code compiled ahead of time), made by :baselineprofile. AndroidX ProfileInstaller
+    // installs it on devices that get the app from an APK or another store, not from Play. It comes with Compose and
+    // Coil already, so it is not a dependency of its own here.
+    baselineProfile(project(":baselineprofile"))
     implementation(project(":core"))
 
     implementation(platform(libs.compose.bom))
@@ -202,4 +209,16 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.coroutines.test)
+}
+
+// The benchmark builds' own app class (src/benchmark: BenchmarkApp, with the stand-in for plex.tv). Never in a release
+// or debug build. In finalizeDsl, after the baselineprofile plugin makes these build types: it gives them release's
+// manifest.
+androidComponents {
+    finalizeDsl { android ->
+        android.sourceSets.matching { it.name == "benchmarkRelease" || it.name == "nonMinifiedRelease" }.configureEach {
+            java.srcDir("src/benchmark/java")
+            manifest.srcFile("src/benchmark/AndroidManifest.xml")
+        }
+    }
 }

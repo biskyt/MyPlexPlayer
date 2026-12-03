@@ -137,4 +137,5 @@
     <string name="player_info_unknown">not known yet</string>
     <string name="player_info_file">File: %1$s</string>
     <string name="player_playback_heading">Playback</string>
+    <string name="player_info_screen">Screen: %1$s at %2$s Hz. Rates at this size: %3$s Hz</string>
 </resources>

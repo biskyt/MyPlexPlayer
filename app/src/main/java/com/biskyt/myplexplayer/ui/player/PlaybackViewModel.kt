@@ -133,8 +133,8 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
     /** The file playing, for Playback info's File line (Plex only). */
     protected open val media: PlexMediaInfo? get() = null
 
-    /** The Playback info panel's lines, as playback stands now. */
-    fun info(): List<String> = playbackInfo(
+    /** The Playback info panel's lines, as playback stands now, with the [screen]'s mode. */
+    fun info(screen: ScreenInfo? = null): List<String> = playbackInfo(
         tracks,
         playsHow,
         media?.let { fileLine(appContext, it.sizeBytes, it.bitrateKbps) },
@@ -143,6 +143,7 @@ abstract class PlaybackViewModel(protected val c: AppContainer, private val appC
         engine?.droppedFrames(),
         engine?.downloadRate?.recentBps(),
         engine?.downloadRate?.averageBps(),
+        screen?.line(),
     ) +
         listOfNotNull(engine?.player?.totalBufferedDuration?.let(::bufferLine))
 

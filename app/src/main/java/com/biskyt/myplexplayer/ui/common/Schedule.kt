@@ -72,8 +72,10 @@ fun ScheduleList(programmes: List<ChannelProgramme>?, modifier: Modifier = Modif
         programmes == null -> Unit
         programmes.isEmpty() -> BoardPanelSubtitle(stringResource(R.string.common_no_guide_for_channel), modifier.then(first).focusable())
         else -> LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(BoardPanelGap)) {
+            // One programme is on now, also when the guide's programmes overlap (see onNow).
+            val current = programmes.onNow(now)
             itemsIndexed(programmes, key = { _, p -> p.startMs }) { i, p ->
-                val live = p.isLive(now)
+                val live = p === current
                 // A panel's row (see BoardPanel): filled with the accent colour while it has focus.
                 BoardRow(onClick = { onSelect(p) }, modifier = if (i == 0) first else Modifier) {
                     Row(Modifier.padding(horizontal = 14.bd, vertical = 8.bd), horizontalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only in the benchmark builds (benchmarkRelease and nonMinifiedRelease, see the :baselineprofile module). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:name=".BenchmarkApp"
+        tools:replace="android:name" />
+</manifest>
