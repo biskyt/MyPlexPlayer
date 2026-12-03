@@ -79,8 +79,6 @@ upload** workflow (`amazon-upload.yml`, input `tag`, run on `main`) sends it wit
   means a new review, with emails to Amazon's support, so only the owner decides it (the owner, 2026-12-03).
   - Amazon refuses to replace an app bundle uploaded in the console, and an APK whose minSdk is lower than the old
     one's (1.22.0 and later, minSdk 25, after 1.16.x, minSdk 28).
-- "Delete open edit" (an edit's id) only deletes that open edit, and only when Amazon is not reviewing it. The live
-  app does not change. Use it only when the owner asks.
 - It puts the same short notes as Play's "What's new" in each English listing's "Recent changes".
 - It submits the edit for Amazon's review. Untick "Submit for review" to leave the edit open and check it in the
   Developer Console first. Then submit it there, or run the workflow again with "Use open edit" ticked.
