@@ -14,10 +14,6 @@ name: Benchmarks
 
 on:
   workflow_dispatch:
-  # TEMPORARY: to make the first profile on this pull request's branch. Removed before the merge.
-  pull_request:
-    paths:
-      - ".github/workflows/benchmark.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
