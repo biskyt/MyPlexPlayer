@@ -7,9 +7,11 @@ The steps:
 1. Gets an access token.
 2. Uses the app's open edit, or makes one. Amazon allows only one open edit for an app.
 3. Replaces the old APK's file with the new one, which keeps its device list and DRM answer. If Amazon refuses that
-   (it refuses to replace an app bundle), it uploads the new APK, copies the old one's device list to it, and deletes
-   the old one. Then it does not submit: the DRM question must be answered in the Developer Console first (the API
-   cannot set it), and the release submitted there.
+   (it refuses to replace an app bundle, and an APK whose minSdk is lower than the old one's), it reads the old APK's
+   device list, deletes the old APK, uploads the new one and gives it that device list (for a lower minSdk, Amazon
+   makes the list again from the new APK). Then it does not submit: the
+   DRM question must be answered in the Developer Console first (the API cannot set it), and the release submitted
+   there.
 4. Puts the notes in the "Recent changes" of every English listing.
 5. Commits the edit, which sends it to Amazon's review. --no-submit leaves the edit open, to check in the console.
 An edit that is open already is used only with --use-open-edit: it can hold changes made by hand in the console. A
@@ -27,6 +29,10 @@ import urllib.request
 TOKEN_URL = "https://api.amazon.com/auth/o2/token"
 API = "https://developer.amazon.com/api/appstore/v1/applications/"
 APK_TYPE = "application/vnd.android.package-archive"
+# Amazon's refusals of a replace that a new file gets past. After the second, Amazon makes the new APK's device list
+# from its manifest, as the old list leaves out the devices that the lower minSdk adds.
+INVALID_ASSET = "error_invalid_asset_id"
+LOWER_MIN_SDK = "error_apk_minsdk_version_code_conflict"
 
 
 def fail(message):
@@ -66,39 +72,52 @@ def etag_of(method, url, token):
     return body, etag
 
 
-def replaced(edits, old, etag, data, token):
-    """Replaces the old APK's file with the new one, which keeps its device list and its DRM answer. False when
-    Amazon refuses it: it refused to replace an app bundle uploaded in the console ("Invalid asset id")."""
+def replace_refusal(edits, old, etag, data, token):
+    """Replaces the old APK's file with the new one, which keeps its device list and its DRM answer. None when it is
+    replaced, else Amazon's refusal: of an app bundle uploaded in the console (INVALID_ASSET), or of an APK whose
+    minSdk is lower than the old one's, as the two APKs are checked together (LOWER_MIN_SDK)."""
     try:
         call("PUT", f"{edits}/apks/{old['id']}/replace", token, data, {
             "Content-Type": APK_TYPE,
             "If-Match": etag,
         }, refusal_ok=True)
     except Refused as e:
-        # Only the app bundle's refusal goes on as a new file. Any other (a server error, a stale ETag) stops the run,
+        # Only these refusals go on as a new file. Any other (a server error, a stale ETag) stops the run,
         # so that a run again tries the replace once more and keeps the DRM answer.
-        if "error_invalid_asset_id" not in str(e):
+        refusal = next((code for code in (INVALID_ASSET, LOWER_MIN_SDK) if code in str(e)), None)
+        if not refusal:
             fail(str(e))
         print(f"Amazon refused the replace, so the APK is uploaded as a new file: {e}")
-        return False
-    return True
+        return refusal
+    return None
 
 
-def copy_targeting(edits, old, new, token):
+def targeting_of(edits, old, token):
+    """The old APK's device list, read before the old APK is deleted. None, with a warning, when Amazon refuses it."""
+    try:
+        targeting, _ = call("GET", f"{edits}/apks/{old['id']}/targeting", token, refusal_ok=True)
+        # In the log too: a run that stops before the upload deletes the old APK, and its list with it.
+        print(f"The device list of versionCode {old.get('versionCode')}: {json.dumps(targeting)}")
+        return targeting
+    except Refused as e:
+        print(f"::warning::Check the new APK's device list in the Developer Console: it was not read ({e})")
+        return None
+
+
+def set_targeting(edits, new, targeting, token):
     """Gives the new APK the old one's device list, which Amazon would otherwise set again from the manifest. A refusal
     only warns: then the list is set by hand in the Developer Console."""
     try:
         if not new or not new.get("id"):
             raise Refused("no id for the new APK")
-        targeting, _ = call("GET", f"{edits}/apks/{old['id']}/targeting", token, refusal_ok=True)
         _, etag = call("GET", f"{edits}/apks/{new['id']}/targeting", token, refusal_ok=True)
-        if not targeting or not etag:
-            raise Refused("no device list or ETag to copy")
+        if not etag:
+            raise Refused("no ETag for the new APK's device list")
         call("PUT", f"{edits}/apks/{new['id']}/targeting", token, json.dumps(targeting).encode(), {
             "Content-Type": "application/json",
             "If-Match": etag,
         }, refusal_ok=True)
-        print(f"Copied the device list of versionCode {old.get('versionCode')}")
+        print("Copied the old APK's device list")
     except Refused as e:
         print(f"::warning::Check the new APK's device list in the Developer Console: it was not copied ({e})")
 
@@ -166,27 +185,35 @@ def main():
     with open(apk_path, "rb") as f:
         data = f.read()
     current = next((a for a in apks if a.get("versionCode") == version_code), None)
+    # A new file in the edit has no answer to Amazon's DRM question, which the API cannot set: Amazon refuses to take
+    # the release for review until it is answered in the console.
+    new_file = bool(older)
+    refusal = None
     if current:
         print(f"The edit has versionCode {version_code} already")
-    elif len(older) == 1 and replaced(edits, older[0], etags[0], data, token):
-        print(f"Replaced versionCode {older[0].get('versionCode')} with {version_code}")
-        older = []
-    else:
+    elif len(older) == 1:
+        refusal = replace_refusal(edits, older[0], etags[0], data, token)
+        if not refusal:
+            print(f"Replaced versionCode {older[0].get('versionCode')} with {version_code}")
+            current = older[0]
+            older = []
+            new_file = False
+    # The old APKs go before the upload: Amazon checks a new APK against those in the edit, and refuses one whose
+    # minSdk is lower than an older APK's. The newest old APK's device list is read first, for the new APK.
+    keep_list = older and refusal != LOWER_MIN_SDK
+    targeting = targeting_of(edits, max(older, key=lambda a: a.get("versionCode", 0)), token) if keep_list else None
+    for old in older:
+        _, etag = etag_of("GET", f"{edits}/apks/{old['id']}", token)
+        call("DELETE", f"{edits}/apks/{old['id']}", token, headers={"If-Match": etag})
+        print(f"Deleted versionCode {old.get('versionCode')}")
+    if not current:
         current, _ = call("POST", f"{edits}/apks/upload", token, data, {
             "Content-Type": APK_TYPE,
             "fileName": os.path.basename(apk_path),
         })
         print(f"Uploaded versionCode {version_code}")
-    # A new file in the edit has no answer to Amazon's DRM question, which the API cannot set: Amazon refuses to take
-    # the release for review until it is answered in the console.
-    new_file = bool(older)
-    if older:
-        # The newest old APK's device list: each copy would replace the one before it.
-        copy_targeting(edits, max(older, key=lambda a: a.get("versionCode", 0)), current, token)
-    for old in older:
-        _, etag = etag_of("GET", f"{edits}/apks/{old['id']}", token)
-        call("DELETE", f"{edits}/apks/{old['id']}", token, headers={"If-Match": etag})
-        print(f"Deleted versionCode {old.get('versionCode')}")
+    if targeting:
+        set_targeting(edits, current, targeting, token)
 
     # The notes are English only (the owner's rule), so only the English listings get them.
     languages = [code for code in listing_languages(call("GET", f"{edits}/listings", token)[0]) if code.startswith("en")]
