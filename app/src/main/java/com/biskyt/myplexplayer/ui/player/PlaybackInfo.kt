@@ -4,6 +4,7 @@ package com.biskyt.myplexplayer.ui.player
 
 import android.content.Context
 import android.text.format.Formatter
+import android.view.Display
 import androidx.annotation.OptIn
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -13,19 +14,26 @@ import androidx.media3.common.util.UnstableApi
 import com.biskyt.myplexplayer.AppText
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
+import com.biskyt.myplexplayer.player.ScreenMode
 import com.biskyt.myplexplayer.player.channelLayout
+import com.biskyt.myplexplayer.player.currentScreenMode
 import com.biskyt.myplexplayer.player.decodedName
 import com.biskyt.myplexplayer.player.encodedName
+import com.biskyt.myplexplayer.player.sameSize
+import com.biskyt.myplexplayer.player.screenModes
 import com.biskyt.myplexplayer.player.selectedFormat
 import com.biskyt.myplexplayer.ui.common.displayLanguage
 import com.biskyt.myplexplayer.ui.vod.bitrate
+import java.text.DecimalFormat
+import java.text.DecimalFormatSymbols
 import java.util.Locale
 
 /**
  * What the Playback info panel lists, a line each: the playback format ([how]: Plex only), the [file] (see
  * [fileLine]), the picture and its
  * [decoder], the sound and where it goes ([audioOutput]), the download speed now and on average ([recentBps],
- * [averageBps], in bits a second; "not known yet" until then) and frames [dropped].
+ * [averageBps], in bits a second; "not known yet" until then), frames [dropped] and the [screen]'s mode (see
+ * [ScreenInfo]).
  */
 @Suppress("LongParameterList") // one for each line it may list
 fun playbackInfo(
@@ -37,6 +45,7 @@ fun playbackInfo(
     dropped: Int?,
     recentBps: Long? = null,
     averageBps: Long? = null,
+    screen: String? = null,
 ): List<String> = listOfNotNull(
     how?.let { appString(R.string.player_info_playback, it) },
     file,
@@ -48,7 +57,41 @@ fun playbackInfo(
     appString(R.string.player_info_download, recentBps?.let(::bps) ?: appString(R.string.player_info_unknown)),
     appString(R.string.player_info_download_average, averageBps?.let(::bps) ?: appString(R.string.player_info_unknown)),
     dropped?.let { appString(R.string.player_info_dropped, it) },
+    screen,
 )
+
+/**
+ * The Screen line of Playback info: "Screen: 1920×1080 at 50 Hz. Rates at this size: 23.98, 24, 25, 50, 59.94, 60 Hz."
+ * It shows if the TV offers the rates that frame-rate matching needs (see MatchFrameRate). It shows also while that
+ * setting is off.
+ *
+ * The modes that the display offers are read once, when the panel opens. After that, each [line] reads only the mode
+ * in use, because the panel is read again each second.
+ */
+class ScreenInfo(private val display: Display) {
+    private val modes = display.screenModes()
+    private val rates = modes.ratesAtThisSize
+
+    fun line(): String {
+        val now = display.currentScreenMode()
+        // At another size (not normal while a stream plays), the rates at that size.
+        return screenLine(now, if (now.sameSize(modes.current)) rates else modes.copy(current = now).ratesAtThisSize)
+    }
+
+    private fun screenLine(current: ScreenMode, rates: List<Float>): String = appString(
+        R.string.player_info_screen,
+        "${current.width}×${current.height}",
+        hz(current.refreshRate),
+        rates.joinToString(", ", transform = ::hz)
+    )
+
+    private fun hz(rate: Float) = HZ.format(rate.toDouble())
+
+    private companion object {
+        /** "59.94", "50": made once, as the panel reads the line each second (on the main thread only). */
+        val HZ = DecimalFormat("0.##", DecimalFormatSymbols(Locale.ROOT))
+    }
+}
 
 private fun bps(bits: Long) = bitrate((bits / BPS_PER_KBPS).toInt())
 

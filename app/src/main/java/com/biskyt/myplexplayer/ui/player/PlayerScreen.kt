@@ -83,6 +83,7 @@ import com.biskyt.myplexplayer.core.player.isMedia
 import com.biskyt.myplexplayer.core.player.passedOnByPanels
 import com.biskyt.myplexplayer.data.Settings
 import com.biskyt.myplexplayer.data.programmeTitle
+import com.biskyt.myplexplayer.player.MatchFrameRate
 import com.biskyt.myplexplayer.player.PlaybackError
 import com.biskyt.myplexplayer.player.displayAddress
 import com.biskyt.myplexplayer.ui.LocalNavigator
@@ -245,6 +246,7 @@ internal fun PlayerFrame(
     }
     vm.sheet?.let { PlayerSheet(it, vm) }
     FocusFollowsOverlay(vm, root)
+    MatchFrameRate(vm.engine?.player) { settings.value?.matchFrameRate == true }
 }
 
 /**

@@ -2,6 +2,13 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.25.0
+- The app starts faster.
+- The screen can change its refresh rate to fit the video.
+- Turn on "Match frame rate" in Settings › Playback.
+- Playback info shows the screen's mode and its refresh rates.
+- The guide marks only one programme as on now.
+
 ## 1.24.2
 - Playback info shows the download speed now and on average.
 - Playback info shows the file's size and average bitrate.

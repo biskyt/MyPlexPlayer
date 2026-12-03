@@ -20,6 +20,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.C
@@ -190,6 +191,9 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                         // Read again each second: the dropped frames count isn't state. The download speed is counted
                         // only while the panel is open.
                         val rate = vm.engine?.downloadRate
+                        // The panel's window is on the player's display.
+                        val display = LocalView.current.display
+                        val screen = remember(display) { display?.let(::ScreenInfo) }
                         val second by produceState(0, rate) {
                             rate?.start()
                             try {
@@ -202,7 +206,7 @@ fun PlayerSheet(sheet: PlaybackViewModel.Sheet, vm: PlaybackViewModel) {
                             }
                         }
                         Column(first.focusable(), verticalArrangement = Arrangement.spacedBy(6.bd)) {
-                            second.let { vm.info() }.forEach { BoardPanelText(it) }
+                            second.let { vm.info(screen) }.forEach { BoardPanelText(it) }
                         }
                     }
                 }

@@ -215,4 +215,6 @@
     <string name="settings_server_test_not_listed">plex.tv no muestra este servidor para tu cuenta.</string>
     <string name="settings_server_test_plex_tv">No se pudieron obtener las direcciones de plex.tv: %1$s</string>
     <string name="settings_server_test_none">plex.tv no da ninguna dirección para este servidor.</string>
+    <string name="settings_match_frame_rate">Ajustar la frecuencia de imagen</string>
+    <string name="settings_match_frame_rate_help">Cambia la frecuencia de actualización de la pantalla según el vídeo. La pantalla puede quedarse en negro un momento con el cambio.</string>
 </resources>

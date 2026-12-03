@@ -20,4 +20,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "MyPlexPlayer"
 
-include(":core", ":app")
+include(":core", ":app", ":baselineprofile")
