@@ -75,10 +75,10 @@ Amazon takes the release's APK (`MyPlexPlayer-<version>.apk`, from the GitHub re
 upload** workflow (`amazon-upload.yml`, input `tag`, run on `main`) sends it with Amazon's App Submission API
 (`.github/scripts/amazon-upload.py`):
 - It replaces the APK's file in a new edit (or in the open edit, with "Use open edit"), which keeps the device list
-  and the DRM answer. If Amazon refuses that (it refuses to replace an app bundle uploaded in the console, and an APK
-  whose minSdk is lower than the old APK's), it deletes the old APK, uploads the APK as a new file and gives it the old
-  APK's device list (for a lower minSdk, Amazon makes the list again from the APK, so check it). Then answer "Allow Amazon to apply DRM?" (No) in App Files and submit the release there: the API
-  cannot set it, so the run does not submit in that case. The run log says when.
+  and the DRM answer. If Amazon refuses that, the run stops: it never uploads a new file or deletes an APK. A new file
+  means a new review, with emails to Amazon's support, so only the owner decides it (the owner, 2026-12-03).
+  - Amazon refuses to replace an app bundle uploaded in the console, and an APK whose minSdk is lower than the old
+    one's (1.22.0 and later, minSdk 25, after 1.16.x, minSdk 28).
 - It puts the same short notes as Play's "What's new" in each English listing's "Recent changes".
 - It submits the edit for Amazon's review. Untick "Submit for review" to leave the edit open and check it in the
   Developer Console first. Then submit it there, or run the workflow again with "Use open edit" ticked.
