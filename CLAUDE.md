@@ -577,6 +577,10 @@ See also:
     for DVR). It has one version number: the first step's PR bumps the version, and each later step adds to that
     version's changelog section, with no new number.
 - **When the owner says "don't release until X", don't merge or release** until they confirm.
+- **Amazon Appstore: never change a submission without the owner's approval** (the owner, 2026-12-03). Never delete an
+  APK, an edit or a submission, and never add a new APK file or a new submission, unless the owner approves it first.
+  If the Amazon upload cannot replace the APK or cannot submit, stop and tell the owner. Amazon's review is slow and
+  needs many emails with its support.
 - **Only the app's own text is translated**: see **Languages** below.
 - **Release notes are English only**, on GitHub and in Play's "What's new" (translated Play notes: not worth the work).
 - **Release notes are short** (the owner, 2026-10-27, again 2026-11-14): a bullet list, one brief sentence per change
