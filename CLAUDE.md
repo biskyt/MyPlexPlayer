@@ -534,6 +534,11 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
       benchmark builds' own app class, `BenchmarkApp` (`app/src/benchmark`, set in `finalizeDsl`), sends plex.tv's
       requests to that stand-in: release and debug builds do not have it. Left out: its guide scroll benchmark and
       channel change times (no Live TV on that server), and its catch-up, playlist and Room callback parts.
+  - In 1.25.1: from 1.51.0 (`6f138bb`; merge `9f0fda7`), only the frame-rate fix: `FrameRateMatch.kt` and
+    `MatchFrameRateTest` as MyTVPlayer has them (a rate change's AUDIO_BECOMING_NOISY pause is undone: `askedAt`,
+    `pausedBySwitch`). Left out: its `ServerSlots`, `UpdateStats` and Last update page. 1.49.1 (merge `03f0867`, guide
+    downloads at the same time) does not apply: Plex gives the guide here. 1.50.0 (merge `2777efd`) waits for the
+    owner: only its toast with each part of an update (`SyncState.Together`, `syncTexts`, `VodCount`) would apply.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
