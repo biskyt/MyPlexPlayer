@@ -234,6 +234,9 @@ class FakePlex : AutoCloseable {
     /** How long the library list (`/library/sections`) takes to come. Under 5 s: [close] waits that long at most. */
     @Volatile var sectionsDelayMs = 0L
 
+    /** Set, the library list (`/library/sections`) answers only once counted down, or after 30 s at most. */
+    @Volatile var sectionsHeld: CountDownLatch? = null
+
     /** Set, the guide answers only once counted down (a slow server building it), or after 30 s at most. */
     @Volatile var guideHeld: CountDownLatch? = null
 
@@ -325,6 +328,7 @@ class FakePlex : AutoCloseable {
             MockResponse()
         }
         path == "/library/sections" -> container {
+            sectionsHeld?.await(30, TimeUnit.SECONDS)
             putJsonArray("Directory") { libraries.forEach { add(section(it.key, it.type, it.title)) } }
         }.setBodyDelay(sectionsDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
         path.startsWith("/library/sections/") && path.endsWith("/all") -> when (library(path)?.type) {

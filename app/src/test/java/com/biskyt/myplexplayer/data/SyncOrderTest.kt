@@ -1,6 +1,7 @@
 package com.biskyt.myplexplayer.data
 
 import android.content.Context
+import android.os.Process
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.data.db.AppDatabase
@@ -9,6 +10,7 @@ import com.biskyt.myplexplayer.data.db.CAT_SERIES
 import com.biskyt.myplexplayer.data.db.PlaylistEntity
 import com.biskyt.myplexplayer.data.db.VOD_MOVIE
 import com.biskyt.myplexplayer.testutil.FakePlex
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +46,9 @@ class SyncOrderTest {
     private lateinit var source: PlaylistEntity
     private lateinit var sync: SyncManager
 
+    /** The thread priority of each update request that waited first (see SyncManager's updatesWait). */
+    private val waited = CopyOnWriteArrayList<Int>()
+
     @Before
     fun setUp() = runBlocking {
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build()
@@ -56,7 +61,7 @@ class SyncOrderTest {
         }
         val playlists = PlaylistRepository(db, settings, epg, categoryStore, plex)
         vod = VodRepository(db, playlists, categoryStore, plex, Notices())
-        sync = SyncManager(scope, playlists, vod, epg, settings)
+        sync = SyncManager(scope, playlists, vod, epg, settings) { waited += Process.getThreadPriority(Process.myTid()) }
         plex.signIn(FakePlex.ACCOUNT_TOKEN)
         source = db.playlists().all().single { it.machineId == FakePlex.MACHINE_ID }
         settings.update { it.copy(activePlaylistId = source.id) }
@@ -66,6 +71,7 @@ class SyncOrderTest {
     fun tearDown() {
         scope.cancel()
         fake.guideHeld?.countDown() // else its request holds up the shutdown
+        fake.sectionsHeld?.countDown()
         fake.close()
         db.close()
     }
@@ -92,6 +98,9 @@ class SyncOrderTest {
         assertEquals(22L, newest(CAT_SERIES).first())
         assertTrue("the guide is still loading", refresh.isActive)
 
+        // The films and series are done: only the channels and guide show.
+        withTimeout(10_000) { while (sync.state.value != SyncState.Channels(source.name, 2)) delay(10) }
+
         fake.guideHeld!!.countDown()
         withTimeout(10_000) { refresh.join() }
         assertEquals("the guide came too", SyncState.Idle, sync.state.value)
@@ -106,5 +115,41 @@ class SyncOrderTest {
         assertTrue(sync.state.value is SyncState.Failed)
         val guide = db.epg().providerSource(source.id)!!
         assertTrue("the guide is saved", guide.lastImportAt > 0 && guide.lastError == null)
+    }
+
+    @Test
+    fun `both parts show while they run at the same time`() = runBlocking {
+        fake.guideHeld = CountDownLatch(1)
+        fake.sectionsHeld = CountDownLatch(1)
+        val refresh = sync.refresh(source.id)
+        withTimeout(10_000) {
+            while ((sync.state.value as? SyncState.Together)?.parts?.map { it::class } !=
+                listOf(SyncState.Channels::class, SyncState.Vod::class)
+            ) {
+                delay(10)
+            }
+        }
+        fake.sectionsHeld!!.countDown()
+        fake.guideHeld!!.countDown()
+        withTimeout(10_000) { refresh.join() }
+    }
+
+    @Test
+    fun `while a player is open, the films and series update first, then the channels`() = runBlocking {
+        sync.playerOpened()
+        assertTrue(sync.refreshNow(source.id).isSuccess)
+        val paths = fake.paths.toList()
+        val firstChannels = paths.indexOfFirst { it.startsWith("/livetv/") }
+        assertTrue("$paths", paths.take(firstChannels).any { it.startsWith("/library/sections") })
+        // Nothing of the films and series after the channels start.
+        assertTrue("$paths", paths.drop(firstChannels).none { it.startsWith("/library/") || it.startsWith("/hubs/") })
+        sync.playerClosed()
+    }
+
+    @Test
+    fun `an update's requests wait first, and the update runs at its priority`() = runBlocking {
+        assertTrue(sync.refreshNow(source.id).isSuccess)
+        assertTrue(waited.isNotEmpty())
+        assertEquals(setOf(UpdatePriority.PRIORITY), waited.toSet())
     }
 }

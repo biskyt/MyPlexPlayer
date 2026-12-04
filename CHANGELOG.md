@@ -2,6 +2,12 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.26.0
+- On a TV, a ring around the server's initial shows background updates.
+- On a TV, the server's name shows the update's details when focused.
+- On a phone, a small line at the bottom shows the updates.
+- Background updates leave more of the processor and network to playback.
+
 ## 1.25.1
 - With Match frame rate on, a video no longer starts paused.
 

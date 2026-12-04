@@ -4,8 +4,8 @@ import android.util.Log
 import androidx.annotation.StringRes
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
+import com.biskyt.myplexplayer.core.plex.BeforeRequests
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,6 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /** What a background refresh is doing, for the small status line in the UI. */
 sealed interface SyncState {
@@ -38,6 +39,9 @@ sealed interface SyncState {
 
     /** [playlist]'s movies and series, [loaded] so far. */
     data class Vod(val playlist: String, val loaded: Int) : SyncState
+
+    /** Updates that run at the same time ([Channels] and [Vod]), in the order they show. */
+    data class Together(val parts: List<SyncState>) : SyncState
 
     /** [message] is worked out when shown, so it's in the language shown then. */
     data class Failed(val error: Throwable, @param:StringRes val fallback: Int) : SyncState {
@@ -60,8 +64,16 @@ class SyncManager(
      * Finds a source's address again, once in each run of the app ([PlexSources.checkAddressOnce]): every sync and every
      * look waits for it first (see checkFirst), so that it reads the source's address after the check, not before.
      */
-    private val checkAddress: suspend (playlistId: Long) -> Unit = {}
+    private val checkAddress: suspend (playlistId: Long) -> Unit = {},
+    /** What each of an update's requests waits for first (the app: the first seconds of playback, see AppContainer). */
+    private val updatesWait: suspend () -> Unit = {}
 ) {
+    /**
+     * The context of an update's work: a lower priority than playback and the screens (see UpdatePriority), and its
+     * requests wait for [updatesWait] first. A request that runs already goes on.
+     */
+    private val updateWork = UpdatePriority + BeforeRequests { updatesWait() }
+
     private val mutex = Mutex()
     private val _state = MutableStateFlow<SyncState>(SyncState.Idle)
     val state: StateFlow<SyncState> = _state.asStateFlow()
@@ -115,29 +127,41 @@ class SyncManager(
 
     /**
      * The channels and guide, and the movies and series, at the same time: Home's Continue watching and recently added
-     * rows do not wait for the guide, which is slow on a low-powered server (the owner, 2026-11-08). The movies and
-     * series show their progress while they load. If one part fails, the other part continues to its end. Then the
-     * channels' failure is thrown, else the films'.
+     * rows do not wait for the guide, which is slow on a low-powered server (the owner, 2026-11-08). While a player is
+     * open, the movies and series go first, then the channels: one at a time leaves more of the processor to it (the
+     * owner, 2026-12-04). Each part shows its progress while it runs ([SyncState.Together] while both do). If one part
+     * fails, the other part continues to its end. Then the channels' failure is thrown, else the films'.
      */
     private suspend fun refreshSource(playlistId: Long): String? = supervisorScope {
         val name = playlists.get(playlistId)?.name.orEmpty()
-        val loaded = AtomicInteger()
-        val showChannels = { _state.update { if (it is SyncState.Vod) it else SyncState.Channels(name, loaded.get()) } }
-        showChannels()
-        val channels = async {
-            playlists.syncChannels(playlistId) {
-                loaded.set(it)
-                showChannels()
-            }
-            epg.pruneProgrammes()
-            // The guide came with the channels: whether it loaded is kept with it.
-            epg.plexGuideError(playlistId)
+        var channelsNow: SyncState? = null
+        var filmsNow: SyncState? = null
+        val shown = Any()
+
+        // Changes what runs now, and shows it. With neither part running, the last state stays until the end.
+        fun show(change: () -> Unit) = synchronized(shown) {
+            change()
+            val now = listOfNotNull(channelsNow, filmsNow)
+            if (now.isNotEmpty()) _state.value = now.singleOrNull() ?: SyncState.Together(now)
         }
+        val alone = _playersOpen.value > 0
         val films = async {
             try {
-                syncVod(playlistId)
+                syncVod(playlistId) { loaded -> show { filmsNow = loaded } }
             } finally {
-                if (channels.isActive) _state.value = SyncState.Channels(name, loaded.get())
+                show { filmsNow = null }
+            }
+        }
+        if (alone) films.join()
+        show { channelsNow = SyncState.Channels(name, 0) }
+        val channels = async {
+            try {
+                playlists.syncChannels(playlistId) { loaded -> show { channelsNow = SyncState.Channels(name, loaded) } }
+                epg.pruneProgrammes()
+                // The guide came with the channels: whether it loaded is kept with it.
+                epg.plexGuideError(playlistId)
+            } finally {
+                show { channelsNow = null }
             }
         }
         joinAll(channels, films)
@@ -173,7 +197,8 @@ class SyncManager(
             checkFirst(playlistId)
             if (!mutex.tryLock()) return null
             try {
-                look(playlistId, syncIfDue, whileOpen)
+                // As an update's work: it can run while a video plays (see updateWork).
+                withContext(updateWork) { look(playlistId, syncIfDue, whileOpen) }
             } finally {
                 mutex.unlock()
             }
@@ -230,7 +255,8 @@ class SyncManager(
      * work runs in a job of its own, so the caller (for example the daily refresh's housekeeping after it) carries on.
      */
     private suspend fun <T> ifInUse(playlistId: Long, block: suspend () -> T): T? {
-        val job = scope.async(start = CoroutineStart.LAZY) { block() }
+        // A job of the app's scope, as an update's work (see updateWork): it does not get the caller's context by itself.
+        val job = scope.async(updateWork, start = CoroutineStart.LAZY) { block() }
         val work = Work(playlistId, job)
         // Seen by a switch before the check below, so a switch between the two still stops it.
         running = work
@@ -250,11 +276,12 @@ class SyncManager(
         }
     }
 
-    private suspend fun syncVod(playlistId: Long, markSynced: Boolean = true) {
+    /** The movies and series of [playlistId], [show]ing their progress. */
+    private suspend fun syncVod(playlistId: Long, markSynced: Boolean = true, show: (SyncState.Vod) -> Unit = { _state.value = it }) {
         val p = playlists.get(playlistId) ?: return
-        _state.value = SyncState.Vod(p.name, 0)
+        show(SyncState.Vod(p.name, 0))
         val started = System.currentTimeMillis()
-        vod.sync(p, markSynced) { _state.value = SyncState.Vod(p.name, it) }
+        vod.sync(p, markSynced) { show(SyncState.Vod(p.name, it)) }
         playStateAt[p.id] = started
     }
 
@@ -270,6 +297,8 @@ class SyncManager(
         try {
             Result.success(block().also { _state.value = SyncState.Idle })
         } catch (e: CancellationException) {
+            // Stopped (a worker that lost its network, say): it no longer runs, so it no longer shows.
+            _state.value = SyncState.Idle
             throw e
         } catch (e: Exception) {
             val failed = SyncState.Failed(e, failure)

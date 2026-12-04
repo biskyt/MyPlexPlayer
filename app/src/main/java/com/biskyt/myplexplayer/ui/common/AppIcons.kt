@@ -177,6 +177,13 @@ object AppIcons {
     /** The heart's outline: not a favourite (yet). */
     val HeartOutline = icon("heart-outline", false, block = heart)
 
+    /** A tick: done. */
+    val Tick = icon("tick", false) {
+        moveTo(20f, 6f)
+        lineTo(9f, 17f)
+        lineTo(4f, 12f)
+    }
+
     /** A cup of coffee (Ko-fi's "buy me a coffee"). */
     val Cup = icon("cup", false) {
         moveTo(4f, 9f)

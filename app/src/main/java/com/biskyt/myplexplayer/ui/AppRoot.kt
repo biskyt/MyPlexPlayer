@@ -50,12 +50,13 @@ import com.biskyt.myplexplayer.ui.common.LocalAmbience
 import com.biskyt.myplexplayer.ui.common.LocalBarsHidden
 import com.biskyt.myplexplayer.ui.common.LocalTopBarInset
 import com.biskyt.myplexplayer.ui.common.LocalTouch
+import com.biskyt.myplexplayer.ui.common.LocalUpdateStatus
 import com.biskyt.myplexplayer.ui.common.NoticeToast
 import com.biskyt.myplexplayer.ui.common.RecordingToasts
-import com.biskyt.myplexplayer.ui.common.SyncToast
 import com.biskyt.myplexplayer.ui.common.Tab
 import com.biskyt.myplexplayer.ui.common.TabScaffoldGap
 import com.biskyt.myplexplayer.ui.common.TopBar
+import com.biskyt.myplexplayer.ui.common.UpdateOverlay
 import com.biskyt.myplexplayer.ui.common.barsHiddenOn
 import com.biskyt.myplexplayer.ui.common.onGuideKey
 import com.biskyt.myplexplayer.ui.common.vodDetails
@@ -83,6 +84,7 @@ import com.biskyt.myplexplayer.ui.theme.LocalFormFactor
 import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
 import com.biskyt.myplexplayer.ui.theme.Palette
 import com.biskyt.myplexplayer.ui.theme.TvCanvas
+import com.biskyt.myplexplayer.ui.theme.bd
 import com.biskyt.myplexplayer.ui.theme.looksLikeTv
 import com.biskyt.myplexplayer.ui.vod.MoreLikeScreen
 import com.biskyt.myplexplayer.ui.vod.MovieDetailsScreen
@@ -165,7 +167,10 @@ fun AppRoot() {
                     .guideButton(nav, hasPlaylist, container.liveTvShown)
             ) {
                 PhoneOrientation(nav.current.screen, realTv)
-                CompositionLocalProvider(LocalBarsHidden provides barsHidden) {
+                // The background updates: a ring in the top bar, or a line at the bottom on a phone (see UpdateStatus).
+                val updates = container.updateStatus
+                LaunchedEffect(updates) { updates.follow(container.sync.state) }
+                CompositionLocalProvider(LocalBarsHidden provides barsHidden, LocalUpdateStatus provides updates) {
                     NavHost(nav) { screen ->
                         // Only the screens that show the background tell it which card has focus: Home's cards do not.
                         CompositionLocalProvider(LocalAmbience provides ambience.takeIf { screen.hasAmbience }) {
@@ -174,8 +179,10 @@ fun AppRoot() {
                     }
                 }
                 val toasts = toastPadding(LocalFormFactor.current, nav.current.screen)
-                SyncToast(nav, Modifier.align(Alignment.BottomEnd).padding(toasts))
-                NoticeToast(nav, Modifier.align(Alignment.BottomStart).padding(toasts))
+                UpdateOverlay(updates, nav, cardPadding = PaddingValues(top = UPDATE_CARD_TOP, end = UPDATE_CARD_END), linePadding = toasts)
+                // On a touch layout, above the update line (see UpdateOverlay).
+                val noticeLift = if (LocalFormFactor.current.isTv) 0.dp else NOTICE_LIFT
+                NoticeToast(nav, Modifier.align(Alignment.BottomStart).padding(toasts).padding(bottom = noticeLift))
                 RecordingToasts()
             }
         }
@@ -355,7 +362,7 @@ internal val Screen.hasTabBar: Boolean
         this is Screen.TmdbTitle
 
 /**
- * The room around the corner messages (SyncToast, NoticeToast): 24 dp, and clear of a phone's tab bar at the bottom or
+ * The room around the corner message (NoticeToast) and a phone's update line (see UpdateOverlay): 24 dp, and clear of a phone's tab bar at the bottom or
  * an unfolded screen's rail at the side, on the screens that have them.
  */
 internal fun toastPadding(form: FormFactor, screen: Screen): PaddingValues {
@@ -369,6 +376,13 @@ internal fun toastPadding(form: FormFactor, screen: Screen): PaddingValues {
 }
 
 private val TOAST_GAP = 24.dp
+
+/** How far a touch layout's notice is above the bottom: over the update line. */
+private val NOTICE_LIFT = 40.dp
+
+/** The update card on a TV: under the top bar, at its end, under the server switcher (see TopBar). */
+private val UPDATE_CARD_TOP = 52.bd
+private val UPDATE_CARD_END = 30.bd
 
 /**
  * Hides a touch screen's system bars while watching, and shows them on the other screens unless the user chose full
