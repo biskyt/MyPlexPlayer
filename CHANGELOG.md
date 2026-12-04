@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.25.1
+- With Match frame rate on, a video no longer starts paused.
+
 ## 1.25.0
 - The app starts faster.
 - The screen can change its refresh rate to fit the video.
