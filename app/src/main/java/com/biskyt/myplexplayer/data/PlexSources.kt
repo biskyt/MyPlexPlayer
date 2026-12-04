@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.annotation.VisibleForTesting
 import androidx.room.withTransaction
 import com.biskyt.myplexplayer.BuildConfig
+import com.biskyt.myplexplayer.core.plex.BeforeRequests
 import com.biskyt.myplexplayer.core.plex.DiscoverTitle
 import com.biskyt.myplexplayer.core.plex.PlexAccount
 import com.biskyt.myplexplayer.core.plex.PlexAutoDelete
@@ -58,8 +59,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 
@@ -526,9 +529,14 @@ class PlexSources(
 
     /**
      * Runs [block] while no other change to the favourite channels, nor a sync's copy of them, runs: two changes
-     * mustn't each save the list as read before the other's, nor a sync put back a copy read before a change.
+     * mustn't each save the list as read before the other's, nor a sync put back a copy read before a change. An
+     * update's wait for the start of playback (BeforeRequests) comes before the lock, and not again under it, so that
+     * a change from the user does not wait for it.
      */
-    suspend fun <T> withFavourites(block: suspend () -> T): T = favouritesLock.withLock { block() }
+    suspend fun <T> withFavourites(block: suspend () -> T): T {
+        currentCoroutineContext()[BeforeRequests]?.wait?.invoke()
+        return favouritesLock.withLock { withContext(NO_WAIT) { block() } }
+    }
 
     /** The account's favourite channels as [change] makes them, from the list Plex has now (saved only if changed). */
     private suspend fun changeFavouriteChannels(change: suspend (List<PlexFavouriteChannel>) -> List<PlexFavouriteChannel>) {
@@ -842,6 +850,9 @@ class PlexSources(
 }
 
 /** The library type ("section") holding items of this type. */
+/** In place of an update's wait: requests under a lock do not wait (see PlexSources.withFavourites). */
+private val NO_WAIT = BeforeRequests {}
+
 private val PlexType.section: String get() = if (this == PlexType.SHOW) "show" else "movie"
 
 /** Just what a film's play state needs, to hold for the length of a sync. */

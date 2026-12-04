@@ -2,6 +2,7 @@ package com.biskyt.myplexplayer.core.plex
 
 import com.biskyt.myplexplayer.core.net.ServerReply
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.Dispatcher
@@ -79,6 +80,17 @@ class PlexClientTest {
         }
         // The request's own token, wherever the reply repeats it.
         assertEquals("invalid token …", ServerReply(text = "invalid token secret-token").withoutToken("secret-token").text)
+    }
+
+    @Test
+    fun `a request waits first for what its context gives, and only then`() = runTest {
+        var waits = 0
+        withContext(BeforeRequests { waits++ }) { client.identity() }
+        assertEquals(1, waits)
+        // With none (playback's requests): no wait.
+        client.identity()
+        assertEquals(1, waits)
+        assertEquals(2, server.requestCount)
     }
 
     @Test

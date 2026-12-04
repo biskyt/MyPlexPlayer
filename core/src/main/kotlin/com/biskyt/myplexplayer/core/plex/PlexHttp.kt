@@ -5,6 +5,8 @@ import com.biskyt.myplexplayer.core.plex.PlexException.Reason
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.InputStream
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CoroutineStart
@@ -196,11 +198,21 @@ internal suspend inline fun <reified T> OkHttpClient.fetch(method: String, url: 
     execute(plexRequest(method, url, headers)) { plexJson.decodeFromStream<T>(it) }
 
 /**
+ * What each request in this coroutine waits for before it starts (the app: an update's requests wait for the first
+ * seconds of playback). Requests with no such element in their context do not wait. A caller that holds a lock that
+ * others wait for calls [wait] before it takes the lock (see PlexSources.withFavourites).
+ */
+class BeforeRequests(val wait: suspend () -> Unit) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<BeforeRequests>
+}
+
+/**
  * Runs [request] and reads its body as a stream (library pages can be large); maps every failure. Cancelling the
  * coroutine cancels the call, while reading too.
  */
 @Suppress("ThrowsCount") // each failure gets its own reason
 internal suspend fun <T> OkHttpClient.execute(request: Request, read: (InputStream) -> T): T = coroutineScope {
+    coroutineContext[BeforeRequests]?.wait?.invoke()
     val call = newCall(request)
     // Cancels the call as soon as this coroutine is cancelled (closing its socket ends a read that's waiting).
     val watcher = launch(start = CoroutineStart.UNDISPATCHED) {

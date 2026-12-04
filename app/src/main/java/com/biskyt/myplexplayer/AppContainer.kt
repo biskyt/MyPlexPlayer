@@ -52,6 +52,8 @@ import com.biskyt.myplexplayer.launcher.LauncherHost
 import com.biskyt.myplexplayer.launcher.LauncherImages
 import com.biskyt.myplexplayer.launcher.LauncherWriter
 import com.biskyt.myplexplayer.launcher.TvLauncher
+import com.biskyt.myplexplayer.player.PlaybackEngine
+import com.biskyt.myplexplayer.ui.common.UpdateStatus
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -122,7 +124,19 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
     val favourites = Favourites(appScope, settings, channels, vod)
     val recordings = Recordings(appScope, playlists, plex, notices)
     val search = SearchRepository(db)
-    val sync = SyncManager(appScope, playlists, vod, epg, settings, plex::checkAddressOnce)
+
+    /**
+     * What an update's request waits for first: the first seconds of playback (see PlaybackEngine.updatesWait). Tests
+     * do not wait: their clock is not the one that a wait uses.
+     */
+    var updatesWait: suspend () -> Unit = { PlaybackEngine.updatesWait() }
+    val sync = SyncManager(appScope, playlists, vod, epg, settings, plex::checkAddressOnce) { updatesWait() }
+
+    /**
+     * What the background updates show, kept while the app runs: a failure seen does not show again (see UpdateStatus).
+     * Playback is the players that the sync counts too.
+     */
+    val updateStatus = UpdateStatus(playing = { sync.playersOpen.value > 0 })
     val backup = BackupRepository(db, settings, sync, epg, plex::forgetAddressChecks)
     val vpn = VpnMonitor(context, appScope)
 

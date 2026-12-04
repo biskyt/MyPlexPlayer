@@ -539,6 +539,17 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     `pausedBySwitch`). Left out: its `ServerSlots`, `UpdateStats` and Last update page. 1.49.1 (merge `03f0867`, guide
     downloads at the same time) does not apply: Plex gives the guide here. 1.50.0 (merge `2777efd`) waits for the
     owner: only its toast with each part of an update (`SyncState.Together`, `syncTexts`, `VodCount`) would apply.
+  - In 1.26.0: 1.53.0 (merge `82ffd81`), the update status in place of the corner message (the owner, 2026-12-04).
+    - Taken as MyTVPlayer has them: `data/UpdatePriority.kt`, `UpdatePriorityTest`, the TopBar's `PlaylistSwitcher`,
+      and `PlaybackEngine`'s `openCount`, `started` and `updatesWait` with their tests.
+    - `ui/common/UpdateStatus.kt` is MyTVPlayer's, with this app's parts: `UpdatePart` is CHANNELS ("Channels and
+      guide") and VOD ("Movies and series"). No part shows how far along it is: Plex's sync does not say.
+    - `SyncState.Together` is this app's own: `refreshSource` shows both parts while both run. While a player is
+      open, the movies and series update first, then the channels (`SyncOrderTest`).
+    - The wait after a stream starts is core's `BeforeRequests` (PlexHttp.kt): each request of an update waits first.
+      There is no `ServerSlots` here. `SyncManager`'s `updateWork` gives an update both this and `UpdatePriority`.
+    - `NoticeToast` stays in the corner (`ui/common/NoticeToast.kt`, was SyncToast.kt), with `toastPadding`.
+    - Left out: its guide parts (`GuideStep`, `ReadAhead`'s `onThread`, the remap import): the guide here is Plex's.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
@@ -835,6 +846,7 @@ See also:
   films and series at the same time. Home's Continue watching and recently added rows must not wait for the guide,
   which is slow on the owner's server. If one part fails, the other part continues to its end. Then the channels'
   failure is reported, else the films'. `SyncOrderTest` holds the guide (`FakePlex.guideHeld`) to check this.
+  While a player is open, the films and series go first, then the channels (the owner, 2026-12-04, 1.26.0).
 - **Skip intro and credits** (0.8.0): markers come only with `includeMarkers=1` (`PlexClient.item(…, markers = true)`,
   asked for by playback only). When a pill shows and when a skip is due is core's `skipPill` (ROADMAP's rules); an
   automatic skip happens only when playback played on into it, so seeking into an intro offers the pill instead.
@@ -908,6 +920,19 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
   - The recently added rows show no watched film and no series with all its episodes watched (the owner,
     2026-11-11, 1.4.5). A part-watched film stays. The series' count is `series.unwatched` (Plex's `leafCount` minus
     `viewedLeafCount`). Each TV library ranks 100 series (`NEWEST_SERIES`), so that the row stays full.
+- **Updates give way to playback** (the owner, 2026-12-04, from MyTVPlayer 1.53.0):
+  - An update's work runs at thread priority 5 (`UpdatePriority`), not 10: from 10, Android moves a thread to the
+    background group, which is slower even on an idle TV.
+  - Each of an update's requests waits until 15 seconds after a stream starts, while a player is open
+    (`PlaybackEngine.updatesWait`, through core's `BeforeRequests`). `TestApp` turns this off
+    (`AppContainer.updatesWait`): the wait's clock is not the tests' clock.
+- **Update status** (the owner, 2026-12-04, in place of the corner message; `ui/common/UpdateStatus.kt`):
+  - On a TV, a ring around the server switcher's initial: an arc for each part, a tick when done, red after a failure
+    until the card is seen. The switcher's width never changes.
+  - With focus on the switcher, a card under it shows each part that runs. Focus stays on the switcher.
+  - On a phone, a line at the bottom opens the same details on a sheet.
+  - It never takes focus, never moves the layout, and is hidden during playback. A run that starts during playback
+    does not flash.
 - **Home's background** (0.19.0): the picture of the film or series whose card has the remote (an episode's is its
   series'), as on its page (35%, `Backdrop`), once the remote rests there for half a second; none for channels. It is
   the page's own size (`artUrl`, saved at each sync), so the server sizes each picture once. Every title's art loads
