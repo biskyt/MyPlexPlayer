@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -378,7 +379,11 @@ private fun UpdateCard(status: UpdateStatus, modifier: Modifier = Modifier) {
  */
 @Composable
 fun BoxScope.UpdateOverlay(status: UpdateStatus, nav: Navigator, cardPadding: PaddingValues, linePadding: PaddingValues) {
-    if (nav.current.screen.isPlayback) return
+    if (nav.current.screen.isPlayback) {
+        // A phone's sheet left open does not open again by itself after playback.
+        if (status.sheetOpen) SideEffect { status.sheetOpen = false }
+        return
+    }
     if (LocalFormFactor.current.isTv) {
         if (!status.focused || status.phase == UpdatePhase.NONE) return
         // Seen: a failure no longer shows once its card closes.
