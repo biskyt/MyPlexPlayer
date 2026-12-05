@@ -167,7 +167,7 @@ fun AppRoot() {
                     .guideButton(nav, hasPlaylist, container.liveTvShown)
             ) {
                 PhoneOrientation(nav.current.screen, realTv)
-                // The background updates: a ring in the top bar, or a line at the bottom on a phone (see UpdateStatus).
+                // The background updates: an outline in the top bar, or a line at the bottom on a phone (see UpdateStatus).
                 val updates = container.updateStatus
                 LaunchedEffect(updates) { updates.follow(container.sync.state) }
                 CompositionLocalProvider(LocalBarsHidden provides barsHidden, LocalUpdateStatus provides updates) {

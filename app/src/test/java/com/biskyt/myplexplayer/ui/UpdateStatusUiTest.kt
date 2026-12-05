@@ -48,7 +48,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The background updates (the owner, 2026-12-04, from MyTVPlayer 1.53.0): a ring around the server switcher's initial, a card with each task
+ * The background updates (the owner, 2026-12-04, from MyTVPlayer 1.53.0): an outline around the server switcher, a card with each task
  * while it has focus, and a line at the bottom on a phone. Never over playback, and never where focus can go.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -192,6 +192,16 @@ class UpdateStatusUiTest {
         compose.waitForIdle()
         assertFalse(shown("Channels and guide"))
         assertFalse(shown("Updating"))
+    }
+
+    @Test
+    fun `on a phone, a sheet left open closes for playback and does not open again after it`() {
+        val status = UpdateStatus(playing = { false })
+        status.show(both)
+        status.sheetOpen = true
+        show(status, Navigator(Screen.Player(1, 101, ChannelFilter.All)), form = FormFactor.PHONE)
+        compose.waitForIdle()
+        assertFalse(status.sheetOpen)
     }
 
     @Test

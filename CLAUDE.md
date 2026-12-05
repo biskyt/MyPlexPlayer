@@ -550,6 +550,16 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
       There is no `ServerSlots` here. `SyncManager`'s `updateWork` gives an update both this and `UpdatePriority`.
     - `NoticeToast` stays in the corner (`ui/common/NoticeToast.kt`, was SyncToast.kt), with `toastPadding`.
     - Left out: its guide parts (`GuideStep`, `ReadAhead`'s `onThread`, the remap import): the guide here is Plex's.
+  - In 1.26.1: 1.53.1 (merge `238d22b`) and 1.53.2 (merge `421a235`), MyTVPlayer's answer to this app's review of
+    1.53.0, and the update outline (the owner found the ring too small).
+    - Taken as MyTVPlayer has them: `updatesWait` checks each second whether a player is still open, the phone's
+      update sheet closes for playback, `UpdateOutline` around the whole server switcher (`BarItem(padded = false)`)
+      and `UpdateOutlineUiTest`. The outline's arcs fill only when a part is done: Plex's sync does not say how far
+      along it is.
+    - Left out: 1.53.2's count race in `VodRepository.sync`. The Plex sync has no two-list counts.
+  - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
+    bar already seeks within its window, also forward to live after a pause. 1.55.0 (merge `33bb8fe`, "downloading"
+    in the update status) does not apply either: a Plex update has no single list download.
   - 1.41.0 (`7c1c214`; merge `9d45cfe`) does not apply. This app has no channel More info or Channel info, one Live TV
     category for each server, and no `ChannelOptionsPanel`.
   - Since 1.8.17: 1.8.19's check of core against the app's minSdk (`ed35402`, Animal Sniffer; its Xtream date fix
@@ -927,8 +937,8 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
     (`PlaybackEngine.updatesWait`, through core's `BeforeRequests`). `TestApp` turns this off
     (`AppContainer.updatesWait`): the wait's clock is not the tests' clock.
 - **Update status** (the owner, 2026-12-04, in place of the corner message; `ui/common/UpdateStatus.kt`):
-  - On a TV, a ring around the server switcher's initial: an arc for each part, a tick when done, red after a failure
-    until the card is seen. The switcher's width never changes.
+  - On a TV, an outline around the whole server switcher (1.26.1): an arc for each part, a tick on the initial when
+    done, red after a failure until the card is seen. The switcher's width never changes.
   - With focus on the switcher, a card under it shows each part that runs. Focus stays on the switcher.
   - On a phone, a line at the bottom opens the same details on a sheet.
   - It never takes focus, never moves the layout, and is hidden during playback. A run that starts during playback

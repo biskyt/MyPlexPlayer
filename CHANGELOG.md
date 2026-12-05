@@ -2,6 +2,10 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.26.1
+- On a TV, the update progress now goes around the whole server name.
+- On a phone, the update details close when a video starts.
+
 ## 1.26.0
 - On a TV, a ring around the server's initial shows background updates.
 - On a TV, the server's name shows the update's details when focused.
