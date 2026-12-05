@@ -18,7 +18,7 @@ import com.biskyt.myplexplayer.testutil.TestApp
 import com.biskyt.myplexplayer.testutil.assertColourAcross
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.drawScreen
-import com.biskyt.myplexplayer.ui.theme.MyTvTheme
+import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
 import com.biskyt.myplexplayer.ui.theme.Palette
 import java.io.IOException
 import org.junit.Assert.assertEquals
@@ -41,7 +41,7 @@ class UpdateOutlineUiTest {
         status.show(SyncState.Channels("Home TV", 0))
         status.show(SyncState.Idle)
         compose.setContent {
-            MyTvTheme {
+            MyPlexTheme {
                 Box(Modifier.background(Color.Black).padding(10.dp)) {
                     UpdateOutline(status, Color.White, 4.dp, Modifier.testTag("pill")) { Box(Modifier.size(200.dp, 40.dp)) }
                 }

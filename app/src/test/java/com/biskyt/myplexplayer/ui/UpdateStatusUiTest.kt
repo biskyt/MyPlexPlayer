@@ -197,7 +197,7 @@ class UpdateStatusUiTest {
     @Test
     fun `on a phone, a sheet left open closes for playback and does not open again after it`() {
         val status = UpdateStatus(playing = { false })
-        status.show(guides)
+        status.show(both)
         status.sheetOpen = true
         show(status, Navigator(Screen.Player(1, 101, ChannelFilter.All)), form = FormFactor.PHONE)
         compose.waitForIdle()
