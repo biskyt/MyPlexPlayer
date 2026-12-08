@@ -49,12 +49,15 @@ class TopBarScreensUiTest {
 
     /**
      * The app's calls stop before the fake server closes. The sign-in screen asks the server for its code until its
-     * ViewModel is cleared (by the rule, after this). A connection that the server accepts while it shuts down is not
-     * closed, and the server then gives up waiting for it ("Gave up waiting for queue to shut down").
+     * ViewModel is cleared, and with a saved sign-in it starts a sync in the app's scope, which clearing the ViewModel
+     * does not stop. A connection that the server accepts while it shuts down is not closed, and the server then gives
+     * up waiting for it ("Gave up waiting for queue to shut down"). The screen's pictures load through the same client,
+     * outside the app's work, so its calls are cancelled again just before the server closes.
      */
     @After
     fun tearDown() {
         navigators.clear()
+        check(app.stopAppWork()) { "The app's work did not stop before the fake server closes" }
         app.container.http.dispatcher.cancelAll()
         app.container.http.connectionPool.evictAll()
         plex.close()
