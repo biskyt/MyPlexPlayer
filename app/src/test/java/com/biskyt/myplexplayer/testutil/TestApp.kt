@@ -57,13 +57,9 @@ class TestApp : MyPlexApp() {
         try {
             stopMainThreadEffects()
             runMainLooperDown()
-            // Its calls first, so that no work waits on one; then the work, waited for (as long as is fair): a Room query
-            // still running (the Live TV flow reads the database all along) would otherwise meet the closed database,
-            // and fail the next test in this JVM.
-            container.http.dispatcher.cancelAll()
-            val stopped = runBlocking { withTimeoutOrNull(APP_WORK_STOP_MS) { container.appScope.coroutineContext.job.cancelAndJoin() } }
-            // Said, so that a failure in the next test (the database closed under the work) has its cause in the log.
-            if (stopped == null) System.err.println("TestApp: the app's work did not stop in $APP_WORK_STOP_MS ms")
+            // A Room query still running (the Live TV flow reads the database all along) would otherwise meet the
+            // closed database, and fail the next test in this JVM.
+            stopAppWork()
             // Again, for what stopping posted (before the database it may still use is closed).
             runMainLooperDown()
             container.db.close()
@@ -74,6 +70,20 @@ class TestApp : MyPlexApp() {
                 super.onTerminate()
             }
         }
+    }
+
+    /**
+     * Stops the app's own work (syncs, flows) and waits for it, as long as is fair. Its calls first, so that no work
+     * waits on one. A test that closes its fake server before this app ends calls it first: a sync started in the app's
+     * scope (not a ViewModel's) can otherwise start a call while the server closes. True if the work stopped in time.
+     * A second call waits again only for work that did not stop at the first.
+     */
+    fun stopAppWork(): Boolean {
+        container.http.dispatcher.cancelAll()
+        val stopped = runBlocking { withTimeoutOrNull(APP_WORK_STOP_MS) { container.appScope.coroutineContext.job.cancelAndJoin() } }
+        // Said, so that a failure in the next test (the database closed under the work) has its cause in the log.
+        if (stopped == null) System.err.println("TestApp: the app's work did not stop in $APP_WORK_STOP_MS ms")
+        return stopped != null
     }
 
     /**
