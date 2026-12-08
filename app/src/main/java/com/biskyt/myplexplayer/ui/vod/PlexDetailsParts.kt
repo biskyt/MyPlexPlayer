@@ -105,31 +105,59 @@ fun OtherTrailersPanel(
 }
 
 /**
+ * An option that needs TMDB's data (the owner, 2026-12-08, from MyTVPlayer 1.56.0): it is always shown, so that the menu
+ * does not change when TMDB answers. It does [run] when it has one. Without a TMDB key, [noKey] asks for one
+ * ([AppContainer.askForTmdbKey]); with a key [noKey] is null, and the option is greyed out until TMDB answers, or when TMDB has
+ * nothing for it.
+ */
+fun tmdbOption(label: String, help: String?, noKey: (() -> Unit)?, run: (() -> Unit)?): ItemAction.Run = when {
+    run != null -> ItemAction.Run(label, help, run = run)
+    noKey != null -> ItemAction.Run(label, help, run = noKey)
+    else -> ItemAction.Run(label, help, enabled = false) {}
+}
+
+/**
  * What a film's or show's More… shares: its [trailer] (see [trailerAction]), Other trailers ([otherTrailers] opens
- * them, given only when there is more than one, see [TitleTrailers]), More like this ([similar]
- * opens it with the title's TMDB id: given only with a TMDB key, and offered only when the server gives the id), its
- * cast and crew ([showCast], where known), a show's About ([showAbout]; a film has none, the owner, 2026-11-24), a film's Technical info ([showTech]: a film's page has
- * one, a show not) and its links in one row. A [film]'s items have a help line under them, as its board draws them.
+ * them, given only when there is more than one, see [TitleTrailers]), More like this ([similar] opens it with the
+ * title's TMDB id: only with a TMDB key, [tmdbOn], and greyed out when the server gives no id), its cast and crew
+ * ([showCast], where known), a show's About ([showAbout]; a film has none, the owner, 2026-11-24), a film's Technical
+ * info ([showTech]: a film's page has one, a show not) and its links in one row. A [film]'s items have a help line under
+ * them, as its board draws them.
+ *
+ * The options that can need TMDB (Play trailer, Other trailers and More like this) are always there (the owner,
+ * 2026-12-08: the server's options stay as they were): each is a [tmdbOption]. Without a key ([tmdbOn] false), it opens
+ * the key panel ([askKey]). More like this for a title the server gives no TMDB id is greyed out even then: a key would
+ * not help.
+ * [trailers] false leaves out the two trailer options (the player).
  */
 @Suppress("LongParameterList") // one action for each option
 fun titleActions(
     details: VodDetails?,
+    tmdbOn: Boolean?,
+    askKey: () -> Unit,
     trailer: ItemAction?,
     otherTrailers: (() -> Unit)?,
     similar: ((Int) -> Screen)?,
     showCast: () -> Unit,
     showAbout: (() -> Unit)? = null,
     showTech: (() -> Unit)? = null,
-    film: Boolean = showTech != null
+    film: Boolean = showTech != null,
+    trailers: Boolean = true
 ): List<ItemAction> {
     fun help(id: Int) = if (film) appString(id) else null
+    val noKey = askKey.takeIf { tmdbOn == false }
+    fun option(label: Int, help: Int, run: (() -> Unit)?) = tmdbOption(appString(label), help(help), noKey, run)
     val crew = details != null && (details.cast.isNotEmpty() || details.directors.isNotEmpty() || details.writers.isNotEmpty())
+    val similarScreen = details?.tmdbId?.takeIf { tmdbOn == true }?.let { id -> similar?.invoke(id) }
     return listOfNotNull(
-        trailer,
-        otherTrailers?.let { ItemAction.Run(appString(R.string.vod_other_trailers), help(R.string.vod_other_trailers_help), run = it) },
-        similar?.let { open ->
-            details?.tmdbId?.let { ItemAction.Open(appString(R.string.vod_similar), open(it), help(R.string.vod_similar_help)) }
-        },
+        if (trailers) trailer ?: option(R.string.vod_play_trailer, R.string.vod_play_trailer_help, null) else null,
+        if (trailers) option(R.string.vod_other_trailers, R.string.vod_other_trailers_help, otherTrailers) else null,
+        similarScreen?.let { ItemAction.Open(appString(R.string.vod_similar), it, help(R.string.vod_similar_help)) }
+            ?: if (details != null && details.tmdbId == null) {
+                tmdbOption(appString(R.string.vod_similar), help(R.string.vod_similar_help), null, null)
+            } else {
+                option(R.string.vod_similar, R.string.vod_similar_help, null)
+            },
         if (crew) ItemAction.Run(appString(R.string.vod_cast_crew), help(R.string.vod_cast_crew_help), run = showCast) else null,
         showAbout?.let { ItemAction.Run(appString(R.string.vod_about_this_show), run = it) },
         showTech?.let { ItemAction.Run(appString(R.string.vod_tech_info), help(R.string.vod_tech_help), run = it) },

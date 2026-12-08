@@ -46,6 +46,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
@@ -55,6 +56,7 @@ import androidx.tv.material3.Text
 import com.biskyt.myplexplayer.AppContainer
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
+import com.biskyt.myplexplayer.container
 import com.biskyt.myplexplayer.core.plex.DiscoverTitle
 import com.biskyt.myplexplayer.core.tmdb.TmdbEpisode
 import com.biskyt.myplexplayer.core.tmdb.TmdbTitle
@@ -195,6 +197,13 @@ class SeriesDetailsViewModel(
 
     init {
         load()
+        // A key added from More…: TMDB's data come without the page being opened again. Before the page has settled,
+        // its own look-up uses the new key.
+        onTmdbKeyAdded(c) {
+            // The episodes' descriptions read without a key are read again, with TMDB's words where the server has none.
+            details?.episodes?.filter { it.id in described }?.forEach { loadDescribed(it, again = true) }
+            if (settled) details?.info?.let { loadExtras(it) }
+        }
     }
 
     fun load() = viewModelScope.launch {
@@ -234,7 +243,8 @@ class SeriesDetailsViewModel(
     fun loadTmdbSeason(season: Int) {
         val d = details ?: return
         val id = d.info.tmdbId ?: return
-        if (d.episodes.none { it.season == season && it.missesWords() } || !tmdbAsked.add(season)) return
+        // Without a key, the season is not noted as asked: a key added later asks for it.
+        if (tmdbOn.value != true || d.episodes.none { it.season == season && it.missesWords() } || !tmdbAsked.add(season)) return
         viewModelScope.launch {
             val episodes = c.tmdb.season(id, season).orEmpty()
             // Nothing (a failure gives nothing too, as does a season that TMDB does not have): not asked again while the
@@ -294,10 +304,11 @@ class SeriesDetailsViewModel(
 
     /**
      * Reads what [e]'s description and its own Cast and crew show as its options open: the same read as the player's
-     * (see [describe]). A read the server did not answer is not kept, so the next opening tries again.
+     * (see [describe]). A read the server did not answer is not kept, so the next opening tries again. [again] reads
+     * one already kept (a TMDB key was added); it shows the old one until the new one comes.
      */
-    private fun loadDescribed(e: EpisodeInfo) {
-        if (e.id in described || !reading.add(e.id)) return
+    private fun loadDescribed(e: EpisodeInfo, again: Boolean = false) {
+        if ((!again && e.id in described) || !reading.add(e.id)) return
         viewModelScope.launch {
             try {
                 val server = c.vod.episodeFacts(playlistId, e.id) ?: return@launch
@@ -326,8 +337,8 @@ class SeriesDetailsViewModel(
     /** The player for the show's trailer [id]. */
     fun trailer(id: Long) = Screen.VodPlayer(playlistId, seriesId, seriesId, trailer = id)
 
-    /** Whether the user has a TMDB key: the show's options offer More like this only then. */
-    val tmdbOn = c.tmdb.on.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Whether the user has a TMDB key (null until the settings are read): More like this opens only then. */
+    val tmdbOn = c.tmdbOn
 
     /** More like this for the show called [title], by its TMDB id. */
     fun similar(title: String, tmdbId: Int) = Screen.MoreLike(playlistId, tmdbId, series = true, title, Tab.SERIES)
@@ -404,7 +415,8 @@ fun SeriesDetailsScreen(screen: Screen.SeriesDetails) {
         }
     }
     // TMDB's episodes of the season shown, for those the server says nothing about.
-    LaunchedEffect(vm.details, season) { season?.let(vm::loadTmdbSeason) }
+    val tmdbOn by vm.tmdbOn.collectAsState()
+    LaunchedEffect(vm.details, season, tmdbOn) { season?.let(vm::loadTmdbSeason) }
 
     if (LocalFormFactor.current.isTv) {
         TvSeriesPage(vm, show, d, season, next, asked, progress) { play(it, false) }
@@ -731,9 +743,11 @@ private fun EpisodeOptions(
     )
     val showActions = titleActions(
         d?.info,
+        tmdbOn,
+        LocalContext.current.container.askForTmdbKey,
         trailer,
         otherTrailers = { vm.open = SeriesPanel.Trailers }.takeIf { vm.trailers.more },
-        similar = if (tmdbOn) { id -> vm.similar(title, id) } else null,
+        similar = { id -> vm.similar(title, id) },
         showCast = vm::showCast,
         showAbout = { vm.open = SeriesPanel.About }
     ) +

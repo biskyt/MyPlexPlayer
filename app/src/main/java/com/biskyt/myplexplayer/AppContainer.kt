@@ -169,6 +169,15 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
     val openGuide = MutableStateFlow(false)
+
+    /** Whether the user added a TMDB key (Settings › TMDB): null until the settings are read. */
+    val tmdbOn: StateFlow<Boolean?> = tmdb.on.stateIn(appScope, SharingStarted.Eagerly, null)
+
+    /** An option that needs TMDB was chosen without a key: AppRoot opens the TMDB key panel, then sets this back. */
+    val askTmdbKey = MutableStateFlow(false)
+
+    /** Opens the TMDB key panel (see [askTmdbKey]): one lambda, so that menus that use it stay equal. */
+    val askForTmdbKey: () -> Unit = { askTmdbKey.value = true }
 }
 
 open class MyPlexApp : Application(), SingletonImageLoader.Factory, LauncherHost {

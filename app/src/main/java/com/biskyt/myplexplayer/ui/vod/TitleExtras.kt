@@ -8,6 +8,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.biskyt.myplexplayer.AppContainer
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.core.tmdb.TmdbTitle
@@ -24,6 +26,10 @@ import com.biskyt.myplexplayer.ui.common.Tab
 import com.biskyt.myplexplayer.ui.common.rememberTrailerOpener
 import com.biskyt.myplexplayer.ui.player.DescribedEpisode
 import com.biskyt.myplexplayer.ui.player.EpisodeDescriptionPanel
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
 
 // A film's or show's More… away from its page (Home's cards): the same options and panels as on its page (MyTVPlayer
 // 1.30.0's TitleExtras, the owner, 2026-11-22). Here the data is the server's first (its details, cast, trailers), and
@@ -69,11 +75,20 @@ suspend fun AppContainer.titleExtras(playlistId: Long, type: String, id: Long): 
     TitleExtras(details, episodes, TitleTrailers(details.trailers, tmdb?.trailers.orEmpty()))
 }.getOrNull()
 
-/** [titleExtras], read once for a panel: null until it is known (the panel's other options show at once). */
+/**
+ * [titleExtras], read for a panel: null until it is known (the panel's other options show at once). Read again when a
+ * TMDB key is added, for TMDB's trailers.
+ */
 @Composable
 fun rememberTitleExtras(c: AppContainer, playlistId: Long, type: String, id: Long): TitleExtras? {
-    val extras by produceState<TitleExtras?>(null, playlistId, type, id) { value = c.titleExtras(playlistId, type, id) }
+    val on by c.tmdbOn.collectAsState()
+    val extras by produceState<TitleExtras?>(null, playlistId, type, id, on) { if (on != null) value = c.titleExtras(playlistId, type, id) }
     return extras
+}
+
+/** Calls [lookUp] each time a TMDB key is added, so that a page shows TMDB's data without being opened again. */
+fun ViewModel.onTmdbKeyAdded(c: AppContainer, lookUp: suspend () -> Unit) = viewModelScope.launch {
+    c.tmdbOn.filterNotNull().drop(1).filter { it }.collect { lookUp() }
 }
 
 /**
@@ -93,7 +108,7 @@ fun titleExtraActions(
     open: (TitlePanel) -> Unit,
 ): List<ItemAction> {
     val playTrailer = rememberTrailerOpener()
-    val tmdbOn by c.tmdb.on.collectAsState(initial = false)
+    val tmdbOn by c.tmdbOn.collectAsState()
     extras ?: return emptyList()
     val trailer = trailerAction(
         extras.details?.trailer,
@@ -104,9 +119,11 @@ fun titleExtraActions(
     )
     return titleActions(
         extras.details,
+        tmdbOn,
+        c.askForTmdbKey,
         trailer,
         otherTrailers = { open(TitlePanel.Trailers) }.takeIf { extras.trailers.more },
-        similar = if (tmdbOn) { tmdbId -> Screen.MoreLike(playlistId, tmdbId, series = !film, title, tabOf(film)) } else null,
+        similar = { tmdbId -> Screen.MoreLike(playlistId, tmdbId, series = !film, title, tabOf(film)) },
         showCast = { open(TitlePanel.Cast) },
         showAbout = if (film) null else ({ open(TitlePanel.About) }),
         showTech = if (film) {

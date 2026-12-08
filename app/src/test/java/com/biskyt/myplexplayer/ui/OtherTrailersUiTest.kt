@@ -152,11 +152,14 @@ class OtherTrailersUiTest {
     }
 
     @Test
-    fun `a title with a single trailer in all offers no Other trailers`() {
+    fun `a title with a single trailer in all has Other trailers ask for a TMDB key`() {
         setUp(extras = listOf(MAIN, MAKING_OF), tmdbKey = false)
         filmOptions(tmdbKey = false)
         assertTrue(shown("Play trailer"))
-        assertFalse(shown("Other trailers"))
+        // Always there (MyTVPlayer 1.56.0): TMDB's trailers need a key.
+        assertFalse(app.container.askTmdbKey.value)
+        compose.click("Other trailers")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
     }
 
     @Test

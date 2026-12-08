@@ -2,8 +2,10 @@ package com.biskyt.myplexplayer.ui
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.testutil.BoardTitles
@@ -20,6 +22,7 @@ import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.settle
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFilmPage
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.Tab
@@ -109,7 +112,7 @@ class MoreLikeUiTest {
     fun `a film's More… opens More like this, by the TMDB id from the server's guid`() {
         tmdb.use(app.container)
         filmOptions()
-        compose.waitForText("More like this", stepMs = 50)
+        compose.waitForEnabled("More like this")
         compose.click("More like this")
         compose.waitAdvancingClock(stepMs = 50) { screen is Screen.MoreLike }
         assertEquals(longHarbour, screen)
@@ -119,7 +122,7 @@ class MoreLikeUiTest {
     fun `a show's options offer More like this under The show`() {
         tmdb.use(app.container)
         showOptions()
-        compose.waitForText("More like this", stepMs = 50)
+        compose.waitForEnabled("More like this")
         compose.click("More like this")
         compose.waitAdvancingClock(stepMs = 50) { screen is Screen.MoreLike }
         assertEquals(Screen.MoreLike(source, FakeTmdb.SHOW, series = true, "Coastline", Tab.SERIES), screen)
@@ -200,29 +203,53 @@ class MoreLikeUiTest {
     }
 
     @Test
-    fun `a film with no TMDB guid on the server offers no More like this`() {
+    fun `a film with no TMDB guid on the server shows More like this greyed out, and it does nothing`() {
         tmdb.use(app.container)
         filmOptions("12")
+        compose.waitForText("More like this", stepMs = 50)
+        compose.onNode(hasText("More like this") and hasClickAction()).assert(isNotEnabled())
+        compose.click("More like this")
         compose.settle()
-        assertFalse(shown("More like this"))
+        assertTrue(screen is Screen.MovieDetails)
+        assertFalse(app.container.askTmdbKey.value)
     }
 
     @Test
-    fun `without a TMDB key, a film's More… has no More like this and TMDB is not asked`() {
+    fun `without a TMDB key, a film's More like this asks for a key and TMDB is not asked`() {
         tmdb.use(app.container, key = null)
         filmOptions()
-        compose.settle()
-        assertFalse(shown("More like this"))
+        compose.waitForEnabled("More like this")
+        assertFalse(app.container.askTmdbKey.value)
+        compose.click("More like this")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
+        assertTrue(screen is Screen.MovieDetails)
         assertEquals(emptyList<String>(), tmdb.requests)
     }
 
     @Test
-    fun `without a TMDB key, a show's options have no More like this`() {
+    fun `without a TMDB key, a show's More like this asks for a key and TMDB is not asked`() {
         tmdb.use(app.container, key = null)
         showOptions()
-        compose.settle()
-        assertFalse(shown("More like this"))
+        compose.waitForEnabled("More like this")
+        compose.click("More like this")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
         assertEquals(emptyList<String>(), tmdb.requests)
+    }
+
+    @Test
+    fun `a key added while the page is open makes More like this open the suggestions`() {
+        tmdb.use(app.container, key = null)
+        filmOptions()
+        compose.waitForEnabled("More like this")
+        runBlocking { app.container.settings.update { it.copy(tmdbKey = FakeTmdb.TEST_KEY) } }
+        compose.waitAdvancingClock { app.container.tmdbOn.value == true }
+        // The menu is drawn again with the key before the option is used: before, it asked for a key.
+        compose.settle()
+        compose.waitForEnabled("More like this")
+        compose.click("More like this")
+        compose.waitAdvancingClock { screen is Screen.MoreLike }
+        assertFalse(app.container.askTmdbKey.value)
+        assertEquals(longHarbour, screen)
     }
 
     private val miraPage get() = Screen.Person(source, MIRA.id, MIRA.tagKey, MIRA.name, null, null, "The Long Harbour", Tab.MOVIES)

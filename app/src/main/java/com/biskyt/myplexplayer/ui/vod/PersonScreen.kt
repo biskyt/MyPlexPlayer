@@ -74,8 +74,6 @@ import com.biskyt.myplexplayer.ui.theme.bd
 import com.biskyt.myplexplayer.ui.theme.boardLineBox
 import java.io.IOException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 // A cast or crew member's page (board "Cast member's page", 2026-11-06). The board is 1280 wide, as the app's own
@@ -108,7 +106,7 @@ class PersonViewModel(private val c: AppContainer, private val screen: Screen.Pe
     }
 
     /** Whether the user has a TMDB key: only then do "Also appears in"'s cards open a page. */
-    val tmdbOn = c.tmdb.on.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    val tmdbOn = c.tmdbOn
 
     /**
      * Credit [credit]'s page on TMDB. Discover gives its TMDB id, read only now (a wait of a few seconds at most). Null,
@@ -149,7 +147,7 @@ fun PersonScreen(screen: Screen.Person) {
     val open = { t: LibraryTitle ->
         nav.push(if (t.show) Screen.SeriesDetails(screen.playlistId, t.id) else Screen.MovieDetails(screen.playlistId, t.id))
     }
-    val openTmdb: ((PersonCredit) -> Unit)? = if (tmdbOn) {
+    val openTmdb: ((PersonCredit) -> Unit)? = if (tmdbOn == true) {
         // One read at a time: a second OK while it runs does not open a second page.
         { c -> if (reading?.isActive != true) reading = scope.launch { vm.tmdbScreen(c)?.let(nav::push) } }
     } else {

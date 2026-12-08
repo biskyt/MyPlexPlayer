@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.ViewModel
@@ -34,6 +35,7 @@ import androidx.tv.material3.Text
 import com.biskyt.myplexplayer.AppContainer
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.appString
+import com.biskyt.myplexplayer.container
 import com.biskyt.myplexplayer.core.tmdb.TmdbTitle
 import com.biskyt.myplexplayer.core.vod.CastMember
 import com.biskyt.myplexplayer.core.vod.VodDetails
@@ -86,8 +88,8 @@ class MovieDetailsViewModel(private val c: AppContainer, private val playlistId:
     val progress = c.vod.observeMovieProgress(playlistId, streamId).stateIn(viewModelScope, SharingStarted.Eagerly, null)
     val favourite = c.vod.observeFavourite(playlistId, CAT_MOVIE, streamId).stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    /** Whether the user has a TMDB key: More… offers More like this only then. */
-    val tmdbOn = c.tmdb.on.stateIn(viewModelScope, SharingStarted.Eagerly, false)
+    /** Whether the user has a TMDB key (null until the settings are read): More like this opens only then. */
+    val tmdbOn = c.tmdbOn
 
     /** Whether the server lets it be deleted (asked once, then known for the source). */
     suspend fun canDelete() = c.vod.canDelete(playlistId)
@@ -117,12 +119,19 @@ class MovieDetailsViewModel(private val c: AppContainer, private val playlistId:
     init {
         viewModelScope.launch {
             try {
-                val id = firstLoad.await()?.tmdbId ?: return@launch
-                tmdb = c.tmdb.title(series = false, id)
+                lookUpTmdb()
             } finally {
                 settled = true
             }
         }
+        // A key added from More…: TMDB's trailers and art come without the page being opened again. Before the page
+        // has settled, its own look-up uses the new key.
+        onTmdbKeyAdded(c) { if (settled) lookUpTmdb() }
+    }
+
+    private suspend fun lookUpTmdb() {
+        val id = firstLoad.await()?.tmdbId ?: return
+        if (tmdb == null) tmdb = c.tmdb.title(series = false, id)
     }
 
     /**
@@ -213,13 +222,11 @@ private fun FilmPanels(
             val tmdbOn by vm.tmdbOn.collectAsState()
             val details = titleActions(
                 d,
+                tmdbOn,
+                LocalContext.current.container.askForTmdbKey,
                 trailerAction(d?.trailer, trailerScreen, vm.trailers.tmdbTrailer, playTrailer, film = true),
                 otherTrailers = { show(FilmPanel.TRAILERS) }.takeIf { vm.trailers.more },
-                similar = if (tmdbOn) {
-                    { id -> Screen.MoreLike(movie.playlistId, id, series = false, movie.title, Tab.MOVIES) }
-                } else {
-                    null
-                },
+                similar = { id -> Screen.MoreLike(movie.playlistId, id, series = false, movie.title, Tab.MOVIES) },
                 showCast = { show(FilmPanel.CAST) },
                 showTech = { show(FilmPanel.TECH) }
             )
