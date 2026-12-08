@@ -573,6 +573,10 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
       (`BUTTON_ROOM`).
     - The player's More has no trailers, as before (`titleActions(trailers = false)`). Left out: the guide matcher's
       call signs (no guide matching here).
+  - In 1.27.1: 1.56.1 (`974e2f8`; merge `462604f`). The launcher's pictures come from the app's Coil disk cache
+    (`LauncherImages`, `LauncherCards.kt` as MyTVPlayer has them). A picture that is not there is downloaded once by
+    the app's loader (`container.http`), into that cache. `launcherImage` is deleted. The owner asked for one download
+    path and one cache, after this app's posters showed only placeholders on the launcher until a restart.
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
     bar already seeks within its window, also forward to live after a pause. 1.55.0 (merge `33bb8fe`, "downloading"
     in the update status) does not apply either: a Plex update has no single list download.

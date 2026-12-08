@@ -49,7 +49,6 @@ import com.biskyt.myplexplayer.data.VodRepository
 import com.biskyt.myplexplayer.data.VpnMonitor
 import com.biskyt.myplexplayer.data.db.AppDatabase
 import com.biskyt.myplexplayer.launcher.LauncherHost
-import com.biskyt.myplexplayer.launcher.LauncherImages
 import com.biskyt.myplexplayer.launcher.LauncherWriter
 import com.biskyt.myplexplayer.launcher.TvLauncher
 import com.biskyt.myplexplayer.player.PlaybackEngine
@@ -70,7 +69,6 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
-import okhttp3.Request
 
 /**
  * How the app names itself to servers. Some hosts (Wikimedia, archive.org) refuse or throttle clients that don't say
@@ -215,19 +213,12 @@ open class MyPlexApp : Application(), SingletonImageLoader.Factory, LauncherHost
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("daily-refresh", ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    /** A poster or logo for the TV's home screen, fetched as the app fetches its pictures (the server's token, the app's name). */
-    override fun launcherImage(url: String): ByteArray? = runCatching {
-        container.http.newCall(Request.Builder().url(url).build()).execute().use { r ->
-            val source = r.body?.source()?.takeIf { r.isSuccessful } ?: return@use null
-            // Not more than a picture can be: a server that sends something else is not read to the end.
-            source.request(LauncherImages.MAX_BYTES + 1L)
-            if (source.buffer.size > LauncherImages.MAX_BYTES) null else source.readByteArray()
-        }
-    }.getOrNull()
-
     override fun republishLauncher() = container.launcherSync.republish()
 
-    /** Channel logos: decoded at row size, small memory cache, disk cache capped so storage stays low. */
+    /**
+     * Logos and posters, for the app's screens and the launcher's cards (see LauncherImages): decoded at row size, small
+     * memory cache, disk cache capped so storage stays low.
+     */
     override fun newImageLoader(context: PlatformContext): ImageLoader = ImageLoader.Builder(context)
         .components { add(OkHttpNetworkFetcherFactory(callFactory = { container.http })) }
         .memoryCache { MemoryCache.Builder().maxSizePercent(context, 0.12).build() }
