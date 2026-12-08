@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.27.1
+- Posters on the TV's home screen load more reliably.
+
 ## 1.27.0
 - More like this is always in the More menu, greyed out when TMDB cannot help.
 - Play trailer and Other trailers are always in a title's More menu.
