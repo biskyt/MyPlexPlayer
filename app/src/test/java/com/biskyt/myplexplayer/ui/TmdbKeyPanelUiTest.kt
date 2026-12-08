@@ -4,16 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.testutil.FakeTmdb
 import com.biskyt.myplexplayer.testutil.Navigators
 import com.biskyt.myplexplayer.testutil.TestApp
+import com.biskyt.myplexplayer.testutil.click
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.settle
+import com.biskyt.myplexplayer.testutil.waitAdvancingClock
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.settings.TmdbKeyPanel
 import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
@@ -51,14 +50,40 @@ class TmdbKeyPanelUiTest {
             MyPlexTheme { NavHost(remember { navigator }) { if (open) TmdbKeyPanel(FakeTmdb.TEST_KEY) { open = false } } }
         }
         compose.waitForText("Save")
-        compose.onNode(hasText("Save") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
-        compose.waitForText("TMDB accepted the key")
-
-        compose.runOnUiThread { open = false }
+        // A key TMDB accepts closes the panel.
+        compose.click("Save")
+        compose.waitAdvancingClock { !open }
         compose.settle()
         compose.runOnUiThread { open = true }
         compose.waitForText("Save")
         compose.settle()
         assertTrue(!shown("TMDB accepted the key"))
+    }
+
+    @Test
+    fun `a key that TMDB refuses keeps the panel open, with what was wrong`() {
+        tmdb.use(app.container, key = null)
+        var open by mutableStateOf(true)
+        val navigator = navigators.new(Screen.Settings)
+        compose.setContent {
+            MyPlexTheme { NavHost(remember { navigator }) { if (open) TmdbKeyPanel(REFUSED_KEY) { open = false } } }
+        }
+        compose.waitForText("Save")
+        compose.click("Save")
+        compose.waitForText("TMDB did not accept this key. Check it and try again.")
+        assertTrue(open)
+    }
+
+    @Test
+    fun `opened by an option that needs TMDB, the panel says so`() {
+        tmdb.use(app.container, key = null)
+        val navigator = navigators.new(Screen.Settings)
+        compose.setContent { MyPlexTheme { NavHost(remember { navigator }) { TmdbKeyPanel("", needed = true) {} } } }
+        compose.waitForText("The selected option requires TMDB integration to be configured.")
+    }
+
+    private companion object {
+        /** A key that [FakeTmdb] refuses: it takes only its own test key. */
+        const val REFUSED_KEY = "11111111111111111111111111111111"
     }
 }

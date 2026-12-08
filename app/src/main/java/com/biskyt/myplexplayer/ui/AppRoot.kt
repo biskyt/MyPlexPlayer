@@ -78,6 +78,7 @@ import com.biskyt.myplexplayer.ui.settings.PlaybackSettingsScreen
 import com.biskyt.myplexplayer.ui.settings.PlaylistsScreen
 import com.biskyt.myplexplayer.ui.settings.PlexSignInScreen
 import com.biskyt.myplexplayer.ui.settings.SettingsScreen
+import com.biskyt.myplexplayer.ui.settings.TmdbKeyPanel
 import com.biskyt.myplexplayer.ui.settings.WelcomeScreen
 import com.biskyt.myplexplayer.ui.theme.FormFactor
 import com.biskyt.myplexplayer.ui.theme.LocalFormFactor
@@ -177,6 +178,9 @@ fun AppRoot() {
                             ScreenContent(screen, hasPlaylist)
                         }
                     }
+                    // Over any screen, the player too: an option that needs TMDB, chosen without a key (see tmdbOption).
+                    val askTmdbKey by container.askTmdbKey.collectAsState()
+                    if (askTmdbKey) TmdbKeyPanel(s.tmdbKey, needed = true) { container.askTmdbKey.value = false }
                 }
                 val toasts = toastPadding(LocalFormFactor.current, nav.current.screen)
                 UpdateOverlay(updates, nav, cardPadding = PaddingValues(top = UPDATE_CARD_TOP, end = UPDATE_CARD_END), linePadding = toasts)

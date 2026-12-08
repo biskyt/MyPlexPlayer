@@ -2,6 +2,15 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.27.0
+- More like this is always in the More menu, greyed out when TMDB cannot help.
+- Play trailer and Other trailers are always in a title's More menu.
+- Without a TMDB key, these options open the TMDB settings.
+- The TMDB settings have clearer text.
+- The text of the TMDB settings is larger on a phone.
+- Save closes the TMDB settings when TMDB accepts the key.
+- On an unfolded phone held upright, a long title on a film or series page uses the full width.
+
 ## 1.26.1
 - On a TV, the update progress now goes around the whole server name.
 - On a phone, the update details close when a video starts.

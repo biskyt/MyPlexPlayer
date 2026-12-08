@@ -41,6 +41,7 @@ import com.biskyt.myplexplayer.ui.vod.acting
 import com.biskyt.myplexplayer.ui.vod.castAndCrew
 import com.biskyt.myplexplayer.ui.vod.episodeAndShowActions
 import com.biskyt.myplexplayer.ui.vod.episodeCastAction
+import com.biskyt.myplexplayer.ui.vod.onTmdbKeyAdded
 import com.biskyt.myplexplayer.ui.vod.personScreen
 import com.biskyt.myplexplayer.ui.vod.tabOf
 import com.biskyt.myplexplayer.ui.vod.titleActions
@@ -169,18 +170,17 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         }
     ) + titleActions(
         details,
+        tmdbOn,
+        c.askForTmdbKey,
         trailer = null,
         otherTrailers = null,
         // More like this asks TMDB only when it opens.
-        similar = if (tmdbOn) {
-            { id -> Screen.MoreLike(screen.playlistId, id, series = series != null, showTitle, tab) }
-        } else {
-            null
-        },
+        similar = { id -> Screen.MoreLike(screen.playlistId, id, series = series != null, showTitle, tab) },
         showCast = { details?.let { d -> showCast(CastList(showTitle, castAndCrew(d), d.cast.size)) } },
         // A show's only, once the details are read: the About panel shows what they hold.
         showAbout = { openPanel(TitlePanel.About) }.takeIf { details != null && series != null },
         film = series == null,
+        trailers = false,
     ) + listOfNotNull(playedCastAction())
 
     /**
@@ -203,7 +203,9 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
      */
     var details by mutableStateOf<VodDetails?>(null)
         private set
-    private var tmdbOn by mutableStateOf(false)
+
+    /** Whether there is a TMDB key (null until the settings are read), for the menu (see [titleActions]). */
+    private var tmdbOn by mutableStateOf(c.tmdbOn.value)
 
     /** A panel open over the player from the menu (About, the episode's description), as the title's page opens it. */
     var panel by mutableStateOf<TitlePanel?>(null)
@@ -254,7 +256,10 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         val playing = current ?: return
         val e = playing.episode ?: return
         describing = true
-        viewModelScope.launch { describedRead = c.tmdb.describe(playing.show, e, playing.stream.plex?.facts, details?.tmdbId) }
+        // A read again (a key added) replaces the read without a key, which must not end last.
+        describeJob?.cancel()
+        describeJob =
+            viewModelScope.launch { describedRead = c.tmdb.describe(playing.show, e, playing.stream.plex?.facts, details?.tmdbId) }
     }
 
     /**
@@ -262,6 +267,9 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
      * TMDB nothing until then.
      */
     private var describing = false
+
+    /** The description's read, while it runs. */
+    private var describeJob: Job? = null
 
     /** Set once the read of the details has ended, whether or not it gave them. */
     private var detailsRead by mutableStateOf(false)
@@ -321,7 +329,19 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
     init {
         c.sync.playerOpened()
         viewModelScope.launch { c.vod.observeFavourite(screen.playlistId, favouriteType, favouriteId).collect { favourite = it } }
-        if (screen.trailer == null) viewModelScope.launch { c.tmdb.on.collect { tmdbOn = it } }
+        if (screen.trailer == null) {
+            viewModelScope.launch {
+                c.tmdbOn.collect { tmdbOn = it }
+            }
+            // A key added from More: the episode's description is read again, with TMDB's words where the server has
+            // none (once More has read it, as before).
+            onTmdbKeyAdded(c) {
+                if (describing) {
+                    describing = false
+                    readDescribedOnce()
+                }
+            }
+        }
         viewModelScope.launch {
             startEngine()
             val p = c.playlists.get(screen.playlistId) ?: return@launch stop()

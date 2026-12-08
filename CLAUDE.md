@@ -557,6 +557,22 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
       and `UpdateOutlineUiTest`. The outline's arcs fill only when a part is done: Plex's sync does not say how far
       along it is.
     - Left out: 1.53.2's count race in `VodRepository.sync`. The Plex sync has no two-list counts.
+  - In 1.27.0: from 1.56.0 (`5f44d54`; merge `7e8352d`). The owner, 2026-12-08: the Plex options stay as they are.
+    - Only the TMDB-only options always show: Play trailer and Other trailers (TMDB's, on the title pages) and More
+      like this. Without a TMDB key, each opens the TMDB key panel (`tmdbOption`, `AppContainer.askTmdbKey`,
+      `TmdbKeyPanel(needed = true)` in AppRoot). With a key and no TMDB data, each is greyed out
+      (`ItemAction.Run(enabled = false)`, `BoardOption(enabled)`).
+    - Cast and crew, About, Technical info, the links and the episode's own Cast and crew come from Plex first, so they
+      show as before.
+    - `AppContainer.tmdbOn` (`TmdbRepository.on`, null until the settings are read) is the one flag that the pages,
+      Home's cards, the person's page and the player read. `titleActions` takes it with `askKey`, and gates More like
+      this itself. A key added from the panel makes the open page or player read TMDB again (`onTmdbKeyAdded`). The
+      series page notes a season as asked of TMDB only with a key, so a key added later fills its episodes.
+    - Taken as MyTVPlayer has them: the TMDB key panel's text (16 sp on a phone, it always scrolls, Save closes it
+      when TMDB accepts the key), `Muted(plain)`, `waitForEnabled` and the phone header with the title over the poster
+      (`BUTTON_ROOM`).
+    - The player's More has no trailers, as before (`titleActions(trailers = false)`). Left out: the guide matcher's
+      call signs (no guide matching here).
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
     bar already seeks within its window, also forward to live after a pause. 1.55.0 (merge `33bb8fe`, "downloading"
     in the update status) does not apply either: a Plex update has no single list download.

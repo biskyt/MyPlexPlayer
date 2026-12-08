@@ -106,12 +106,14 @@ class TrailerUiTest {
     private fun bounds(text: String) = compose.onNode(hasText(text) and hasClickAction()).fetchSemanticsNode().boundsInRoot
 
     @Test
-    fun `a film with no trailer offers none`() {
+    fun `a film with no trailer has no Trailer button, and Play trailer asks for a TMDB key`() {
         show(Screen.MovieDetails(source, 12))
         compose.waitForText("Sintel", stepMs = 50)
         compose.click("More…")
         compose.waitForText("Technical info", stepMs = 50)
-        assertFalse(shown("Play trailer"))
+        // Always in More… (MyTVPlayer 1.56.0): with no TMDB key, it asks for one.
+        compose.click("Play trailer")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
         // The details are in (More… has Technical info): no Trailer button on the page either.
         assertFalse(shown("Trailer"))
     }

@@ -1,7 +1,6 @@
 package com.biskyt.myplexplayer.ui
 
 import androidx.compose.runtime.remember
-import androidx.compose.ui.test.hasText
 import androidx.test.core.app.ApplicationProvider
 import androidx.tv.material3.Text
 import com.biskyt.myplexplayer.testutil.BoardTitles
@@ -21,7 +20,6 @@ import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -82,8 +80,6 @@ class TmdbTrailerUiTest {
         compose.waitForText("Technical info", stepMs = 50)
     }
 
-    private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
-
     @Test
     fun `a film with no trailer on the server offers TMDB's, which opens its YouTube page`() {
         setUp(ownTrailer = false)
@@ -120,13 +116,14 @@ class TmdbTrailerUiTest {
     }
 
     @Test
-    fun `without a TMDB key, a film with no trailer on the server offers none`() {
+    fun `without a TMDB key, a film with no trailer on the server has Play trailer ask for a key`() {
         setUp(ownTrailer = false)
         tmdb.use(app.container, key = null)
         runBlocking { app.container.settings.update { it.copy(tmdbKey = "") } }
         filmOptions()
         compose.settle()
-        assertFalse(shown("Play trailer"))
+        compose.click("Play trailer")
+        compose.waitAdvancingClock { app.container.askTmdbKey.value }
         assertEquals(emptyList<String>(), tmdb.requests)
     }
 
