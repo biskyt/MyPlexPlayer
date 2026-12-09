@@ -114,16 +114,21 @@ class LauncherImagesTest {
     }
 
     @Test
-    fun `a picture is downloaded again some time after the server sent something else`() {
+    fun `a picture is downloaded again some time after the server sent something else`() =
+        downloadedAgainAfterErrorPage(System.currentTimeMillis() - LauncherImages.RETRY_MS)
+
+    @Test
+    fun `a picture is downloaded again when the clock was put back after the server sent something else`() =
+        downloadedAgainAfterErrorPage(System.currentTimeMillis() + LauncherImages.RETRY_MS)
+
+    /** The server sends an error page, then the picture; the cache's copy of the error page is dated [savedAt]. */
+    private fun downloadedAgainAfterErrorPage(savedAt: Long) {
         posterBody = "<html>Busy</html>".toByteArray()
         val url = base + "art/poster.jpg"
         val uri = LauncherImages.publish(app, listOf(url)).getValue(url)
         assertThrows(FileNotFoundException::class.java) { read(uri) }
         posterBody = poster
-        // The cache's copy of the answer, as if made before the wait.
-        SingletonImageLoader.get(app).diskCache!!.openSnapshot(url)!!.use {
-            it.data.toFile().setLastModified(System.currentTimeMillis() - LauncherImages.RETRY_MS)
-        }
+        SingletonImageLoader.get(app).diskCache!!.openSnapshot(url)!!.use { it.data.toFile().setLastModified(savedAt) }
         assertArrayEquals(poster, read(uri))
         assertEquals(2, posterRequests())
     }

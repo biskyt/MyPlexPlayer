@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.27.3
+- Home screen posters and logos download again after the TV's clock goes back.
+
 ## 1.27.2
 - A poster on the TV's home screen is downloaded again after the server sent an error page.
 
