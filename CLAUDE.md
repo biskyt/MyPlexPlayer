@@ -580,6 +580,8 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
   - In 1.27.2: 1.56.2 (`bdcc460`; merge `f7d230e`), from this app's review of 1.56.1. `LauncherImages` removes a
     cached answer that is not a picture (an error page) once it is older than `RETRY_MS` (1 hour), so the picture
     downloads again.
+  - In 1.27.3: 1.56.3 (`b1996e1`; merge `42b4250`). A cached error page dated in the future (the TV's clock was put
+    back) is also removed, so the picture downloads again. `LauncherImages.kt` is as MyTVPlayer has it.
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
     bar already seeks within its window, also forward to live after a pause. 1.55.0 (merge `33bb8fe`, "downloading"
     in the update status) does not apply either: a Plex update has no single list download.
