@@ -12,18 +12,23 @@ import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.ItemOptionsActivity
 import com.biskyt.myplexplayer.MainActivity
 import com.biskyt.myplexplayer.data.LauncherSync
+import com.biskyt.myplexplayer.data.LauncherTarget
+import com.biskyt.myplexplayer.data.db.CAT_MOVIE
+import com.biskyt.myplexplayer.data.db.CAT_SERIES
 import com.biskyt.myplexplayer.data.db.VOD_MOVIE
 import com.biskyt.myplexplayer.data.db.WatchProgressEntity
 import com.biskyt.myplexplayer.testutil.FakePlex
 import com.biskyt.myplexplayer.testutil.TestApp
 import com.biskyt.myplexplayer.testutil.addSyncedHomePlex
 import com.biskyt.myplexplayer.testutil.createUiEmptyComposeRule
+import com.biskyt.myplexplayer.testutil.plexChannel
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.home.LauncherScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,8 +41,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
- * A launcher (MyTVLauncher) asks for the options of a Continue watching card on the TV's home screen: the app shows
- * the same options as on Home, over the launcher, and does what is chosen (MyTVPlayer 1.58.0).
+ * A launcher (MyTVLauncher) asks for the options of a card on the TV's home screen (Continue watching, recently added or a
+ * favourite): the app shows the same options as on Home, over the launcher, and does what is chosen (MyTVPlayer 1.58.0
+ * and 1.59.0).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = TestApp::class, qualifiers = "+w960dp-h540dp-tvdpi")
@@ -56,6 +62,9 @@ class ItemOptionsUiTest {
         film =
             WatchProgressEntity(pid, VOD_MOVIE, 11, 600_000, 6_000_000, System.currentTimeMillis(), "Big Buck Bunny", null, pending = true)
         app.container.vod.saveProgress(film)
+        // Channel One and the film are favourites. Test Show (21) is only recently added.
+        app.container.channels.setFavourite(pid, plexChannel("1"), true)
+        app.container.vod.setFavourite(pid, CAT_MOVIE, 11, true)
         // The launcher has the app's cards only with "Show on the TV's home screen" on.
         app.container.settings.update { it.copy(launcherRows = true) }
     }
@@ -121,6 +130,47 @@ class ItemOptionsUiTest {
             LauncherScreen(pid, Screen.VodPlayer(pid, 11, null, continueSeries = true)),
             app.container.launcherScreen.value
         )
+    }
+
+    private fun shown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `a favourite channel's card has Home's options, without Move, and Remove from favourites works`() {
+        options("$pid:${plexChannel("1")}").use {
+            compose.waitForText("Remove from favourites")
+            assertFalse("the launcher cannot show a card moving", shown("Move"))
+            tap("Remove from favourites")
+            it.waitClosed()
+        }
+        compose.waitAdvancingClock(50) { runBlocking { plexChannel("1") !in app.container.channels.favouriteOrder(pid) } }
+    }
+
+    @Test
+    fun `a favourite film's card has Home's options, without Move`() {
+        options(LauncherSync.pageKey(pid, LauncherTarget.MOVIE_PAGE, 11)).use {
+            compose.waitForText("Remove from favourites")
+            assertFalse(shown("Move"))
+            tap("Remove from favourites")
+            it.waitClosed()
+        }
+        compose.waitAdvancingClock(50) { runBlocking { app.container.vod.favouriteCard(pid, CAT_MOVIE, 11) } == null }
+    }
+
+    @Test
+    fun `a recently added series' card has Home's options for it, and Add to favourites works`() {
+        options(LauncherSync.pageKey(pid, LauncherTarget.SERIES_PAGE, 21)).use {
+            compose.waitForText("Add to favourites")
+            tap("Add to favourites")
+            // As on Home, the options stay open, with the option turned round.
+            compose.waitAdvancingClock(50) { runBlocking { app.container.vod.favouriteCard(pid, CAT_SERIES, 21) } != null }
+            compose.waitForText("Remove from favourites")
+        }
+    }
+
+    @Test
+    fun `a card of another server than the one shown closes at once`() {
+        options("${pid + 1}:${plexChannel("1")}").use { it.waitClosed() }
+        assertNull(shadowOf(app).nextStartedActivity)
     }
 
     @Test

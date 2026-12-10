@@ -147,15 +147,15 @@ class LauncherSync(
     }
 
     /**
-     * The Continue watching item of a Play Next card's [key] (see [cardKey]), for the launcher's options of the card (see
-     * ItemOptionsActivity). Null while the rows are off, for a key that is not one, for an item that is gone, or for one
-     * that may not open now.
+     * The card of [key], for the launcher's options of it (see ItemOptionsActivity): a Play Next card (see [cardKey]), or
+     * a channel, film or series on the app's rows. Null while the rows are off, for a key that is not one, for a card of
+     * another server than the one shown, and for one that may not open now.
      */
-    suspend fun carryOn(key: String?): WatchProgressEntity? {
+    suspend fun optionsTarget(key: String?): LauncherTarget? {
         // Nothing while the rows are off: the launcher has no cards of the app then.
-        val t = key?.takeIf { settings.current().launcherRows }?.let(::cardTarget) ?: return null
-        // (Only a film's or an episode's: no other kind has progress.)
-        return if (allows(t)) db.vod().progress(t.playlistId, t.kind, t.itemId) else null
+        val s = settings.current().takeIf { it.launcherRows } ?: return null
+        val t = key?.let(::cardTarget)?.takeIf { it.playlistId == s.activePlaylistId }
+        return t?.takeIf { allows(it) }
     }
 
     /**
@@ -222,7 +222,7 @@ class LauncherSync(
             list,
             name,
             titles.map {
-                RowCard("$pid:$page:${it.id}", it.title, it.imageUrl, open(LauncherTarget(page, pid, it.id)), kind)
+                RowCard(pageKey(pid, page, it.id), it.title, it.imageUrl, open(LauncherTarget(page, pid, it.id)), kind)
             }
         )
     }
@@ -250,7 +250,7 @@ class LauncherSync(
     )
 
     private fun ChannelEntity.card() =
-        RowCard("$playlistId:$streamId", name, logoUrl, open(LauncherTarget(LauncherTarget.CHANNEL, playlistId, streamId)))
+        RowCard(channelKey(this), name, logoUrl, open(LauncherTarget(LauncherTarget.CHANNEL, playlistId, streamId)))
 
     /**
      * Writes the cards from [cards] (under [writes]), unless they were written last ([again]: also then). The rows made
@@ -308,11 +308,23 @@ class LauncherSync(
         /** A Play Next card's key: the launcher's row is matched to it, and the launcher sends it back for its options. */
         fun cardKey(p: WatchProgressEntity) = "${p.playlistId}:${p.kind}:${p.itemId}"
 
-        /** What [cardKey] made [key] from, or null for a key that is not one. */
-        private fun cardTarget(key: String): LauncherTarget? = key.split(':').takeIf { it.size == 3 }?.let { (pid, kind, id) ->
-            val playlist = pid.toLongOrNull()
-            val item = id.toLongOrNull()
-            if (playlist != null && item != null) LauncherTarget(kind, playlist, item) else null
+        /** A favourite channel's card's key: as [cardKey], with no kind. */
+        fun channelKey(ch: ChannelEntity) = "${ch.playlistId}:${ch.streamId}"
+
+        /** A film's or series' card's key (recently added or favourite): as [cardKey], with the kind of page it opens. */
+        fun pageKey(pid: Long, page: String, id: Long) = "$pid:$page:$id"
+
+        /** What [cardKey], [channelKey] or [pageKey] made [key] from, or null for a key that is not one. */
+        private fun cardTarget(key: String): LauncherTarget? {
+            val parts = key.split(':')
+            val kind = when (parts.size) {
+                2 -> LauncherTarget.CHANNEL
+                3 -> parts[1]
+                else -> return null
+            }
+            val playlist = parts.first().toLongOrNull()
+            val item = parts.last().toLongOrNull()
+            return if (playlist != null && item != null) LauncherTarget(kind, playlist, item) else null
         }
 
         /** What a launcher card asks the app to open ([intent] from the card), or null for another intent. */

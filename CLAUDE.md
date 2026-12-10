@@ -592,6 +592,15 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     - `CarryOnOptions` needs nothing of Home's: it does its server work in the app's scope (`AppContainer.answer`).
       `HomeViewModel`'s `forget`, `setWatched`, `deleteMovie` and `deleteEpisode` are deleted.
     - Its Toast fixes do not apply: these options post notices here. `ItemOptionsUiTest` is on FakePlex.
+  - In 1.29.0: 1.59.0 (`b26b2a4`; merge `ea0d453`). The launcher's options also open for a favourite channel's card,
+    and for a film's or series' card, without Move (the owner, 2026-12-10).
+    - Taken as MyTVPlayer has them: `LauncherSync.optionsTarget` (in place of `carryOn`; only a card of the server in
+      use), `channelKey`, `pageKey`, `launcherTile`, `VodRepository.favouriteCard` with its two queries, `TileOptions`'
+      `movable`, a channel card on Favourites counted as a favourite until the favourites are read, and HomeViewModel's
+      changes on the app's scope.
+    - This app's own: the recently added rows' cards have the same keys as the favourite rows' cards. So a film or
+      series that is not a favourite gets a recently added card's options (`HomeTile.New`, from `VodRepository.card`).
+    - Left out: its `hide` (no Hide here) and TestApp's `awaitStopped` (`stopAppWork` here waits for the app's work).
   - 1.57.0 (short channel names, `ShortChannelNames`) does not apply. Each server has one Live TV category, and Plex
     names the channels, so no category name starts a channel's name.
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
