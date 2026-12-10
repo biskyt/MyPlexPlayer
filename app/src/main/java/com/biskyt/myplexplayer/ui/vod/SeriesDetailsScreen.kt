@@ -714,7 +714,8 @@ private fun EpisodeOptions(
 ) {
     val favourite by vm.favourite.collectAsState()
     val tmdbOn by vm.tmdbOn.collectAsState()
-    val canDelete by produceState(false) { value = vm.canDelete() }
+    // Null until the server answers: Delete is greyed out until then, so that the options do not move.
+    val canDelete by produceState<Boolean?>(null) { value = vm.canDelete() }
     val close = { vm.open = null }
     val set = { watched: Boolean ->
         close()
@@ -739,7 +740,7 @@ private fun EpisodeOptions(
             vm.open = SeriesPanel.EpisodeCast(e)
         },
         setWatched = set,
-        delete = if (canDelete) ({ vm.delete(e) }) else null,
+        delete = if (canDelete == true) ({ vm.delete(e) }) else null,
     )
     val showActions = titleActions(
         d?.info,
@@ -754,7 +755,11 @@ private fun EpisodeOptions(
         listOfNotNull(
             favouriteAction(favourite) { vm.toggleFavourite() },
             vm.autoDelete?.action(),
-            if (canDelete) deleteSeriesAction(title, d?.episodes?.size) { vm.deleteSeries() } else null
+            if (canDelete == true) {
+                deleteSeriesAction(title, d?.episodes?.size) { vm.deleteSeries() }
+            } else {
+                greyedDelete(series = true)
+            }
         )
     val name = episodeLabel(e)
     BoardActionsPanel("$title · $name", null, episodeAndShowActions(episode, showActions), close, smallTitle = true, used = vm.optionsUsed)

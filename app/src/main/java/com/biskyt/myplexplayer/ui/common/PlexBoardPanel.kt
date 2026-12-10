@@ -5,17 +5,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.Text
@@ -60,12 +65,25 @@ fun BoardLinksRow(
 ) {
     val open = rememberLinkOpener()
     val focusAt = focusOn.takeIf { it in links.indices } ?: 0
+    // No links (yet): greyed out, as tall as a row of them, so that the options under it do not move when they come in
+    // (the owner, 2026-12-10). It takes the focus as an option does, and the links take it from it when they come.
+    val focusedEmpty = remember { mutableStateOf(false) }
+    // Not cleared as the greyed-out row goes (the links in its place): only when the user moves off it.
+    val empty by rememberUpdatedState(links.isEmpty())
+    if (links.isEmpty()) {
+        val stillFocused = Modifier.onFocusChanged { if (it.isFocused || empty) focusedEmpty.value = it.isFocused }
+        BoardOption(label, modifier = modifier.then(stillFocused).heightIn(min = LINKS_ROW), enabled = false) {}
+        return
+    }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { if (focusedEmpty.value) first.tryFocus() }
+    val linkModifier = modifier.focusRequester(first)
     // On a phone's narrow sheet, the label goes over the links, which would otherwise squeeze it.
     if (!LocalFormFactor.current.isTv) {
         Column(Modifier.padding(horizontal = 14.bd, vertical = 4.bd), verticalArrangement = Arrangement.spacedBy(8.bd)) {
             Text(label, style = BoardOptionText.current)
             // The pills that do not fit go on the next line.
-            WrapRow(8.bd) { LinkPills(links, open, modifier, focusAt, onLinkFocused) }
+            WrapRow(8.bd) { LinkPills(links, open, linkModifier, focusAt, onLinkFocused) }
         }
         return
     }
@@ -75,7 +93,7 @@ fun BoardLinksRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, style = BoardOptionText.current, modifier = Modifier.weight(1f))
-        LinkPills(links, open, modifier, focusAt, onLinkFocused)
+        LinkPills(links, open, linkModifier, focusAt, onLinkFocused)
     }
 }
 
@@ -175,3 +193,6 @@ private val PillShape = RoundedCornerShape(50)
 
 /** A link's logo in its pill: as tall as the board's IMDb logo there. */
 private val LINK_LOGO = 18.bd
+
+/** A row of links on a TV: a pill (the logo and 8 above and below it), and 4 above and below the pill. */
+private val LINKS_ROW = LINK_LOGO + 24.bd

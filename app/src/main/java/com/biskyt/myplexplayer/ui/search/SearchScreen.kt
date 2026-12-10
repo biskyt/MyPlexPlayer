@@ -257,23 +257,28 @@ fun SearchScreen(initialQuery: String = "") {
     picked?.let { ResultOptions(it, pid, vm) { picked = null } }
 }
 
-/** What can be done with a result: watch or open it, favourites, and for channels the guide source. */
+/**
+ * What can be done with a result: watch or open it, favourites, and for channels the guide source. The options show
+ * once the favourites (and a channel) are read from the app's own database, so that none comes in later (the owner,
+ * 2026-12-10: the options must not move).
+ */
 @Composable
 internal fun ResultOptions(item: Picked, pid: Long, vm: SearchViewModel, onDismiss: () -> Unit) {
     val (title, actions) = when (item) {
         is Picked.Channel -> {
             val favourites by vm.favourites.channels.collectAsState()
-            val channel by produceState<ChannelEntity?>(null, item) { value = vm.channel(pid, item.streamId) }
+            // Null until read; empty when the channel is gone (then it has no favourite option).
+            val channel by produceState<List<ChannelEntity>?>(null, item) { value = listOfNotNull(vm.channel(pid, item.streamId)) }
+            val f = favourites ?: return
+            val ch = (channel ?: return).firstOrNull()
             item.name to
                 listOf(ItemAction.Open(stringResource(R.string.common_watch), Screen.Player(pid, item.streamId, ChannelFilter.All))) +
-                // Once both are read: a label saying "Add" for a favourite would undo it.
-                channel?.let { ch ->
-                    favourites?.let { f -> channelActions(ch.streamId in f) { vm.setChannelFavourite(pid, ch.streamId, it) } }
-                }.orEmpty()
+                ch?.let { channelActions(it.streamId in f) { add -> vm.setChannelFavourite(pid, it.streamId, add) } }.orEmpty()
         }
         is Picked.Vod -> {
             val favourites by vm.favourites.of(item.type).collectAsState()
-            item.card.title to vodActions(pid, item.type, item.card.id, favourites?.let { item.card.id in it }) {
+            val f = favourites ?: return
+            item.card.title to vodActions(pid, item.type, item.card.id, item.card.id in f) {
                 vm.setVodFavourite(pid, item.type, item.card.id, it)
             }
         }

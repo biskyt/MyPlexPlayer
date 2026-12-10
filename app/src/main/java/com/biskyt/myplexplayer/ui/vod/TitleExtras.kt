@@ -75,15 +75,20 @@ suspend fun AppContainer.titleExtras(playlistId: Long, type: String, id: Long): 
     TitleExtras(details, episodes, TitleTrailers(details.trailers, tmdb?.trailers.orEmpty()))
 }.getOrNull()
 
+/** [titleExtras] as a panel reads it: [extras] null while [reading], or when the server could not be reached. */
+data class TitleExtrasRead(val extras: TitleExtras?, val reading: Boolean)
+
 /**
- * [titleExtras], read for a panel: null until it is known (the panel's other options show at once). Read again when a
- * TMDB key is added, for TMDB's trailers.
+ * [titleExtras], read for a panel: the panel shows at once, with the options that need them greyed out while they are
+ * read (see [titleExtraActions]). Read again when a TMDB key is added, for TMDB's trailers.
  */
 @Composable
-fun rememberTitleExtras(c: AppContainer, playlistId: Long, type: String, id: Long): TitleExtras? {
+fun rememberTitleExtras(c: AppContainer, playlistId: Long, type: String, id: Long): TitleExtrasRead {
     val on by c.tmdbOn.collectAsState()
-    val extras by produceState<TitleExtras?>(null, playlistId, type, id, on) { if (on != null) value = c.titleExtras(playlistId, type, id) }
-    return extras
+    val read by produceState(TitleExtrasRead(null, reading = true), playlistId, type, id, on) {
+        if (on != null) value = TitleExtrasRead(c.titleExtras(playlistId, type, id), reading = false)
+    }
+    return read
 }
 
 /** Calls [lookUp] each time a TMDB key is added, so that a page shows TMDB's data without being opened again. */
@@ -93,8 +98,9 @@ fun ViewModel.onTmdbKeyAdded(c: AppContainer, lookUp: suspend () -> Unit) = view
 
 /**
  * What a More… away from the title's page adds, as its page offers it: the trailer, Other trailers, Cast and crew, More
- * like this (with a TMDB key), About, a film's Technical info and the links (see [titleActions]), once the server
- * answers ([extras]). [open] opens their panels (see [TitlePanels]). Film or series [id] is on [playlistId].
+ * like this (with a TMDB key), About, a film's Technical info and the links (see [titleActions]). They are greyed out
+ * until the server answers ([extras]), so that the options do not move (the owner, 2026-12-10). [open] opens their
+ * panels (see [TitlePanels]). Film or series [id] is on [playlistId].
  */
 @Composable
 @Suppress("LongParameterList") // the title, as its page has it
@@ -106,10 +112,25 @@ fun titleExtraActions(
     title: String,
     extras: TitleExtras?,
     open: (TitlePanel) -> Unit,
+    /** Whether [extras] are still read (null and not [reading]: the server could not be reached). */
+    reading: Boolean = extras == null,
 ): List<ItemAction> {
     val playTrailer = rememberTrailerOpener()
     val tmdbOn by c.tmdbOn.collectAsState()
-    extras ?: return emptyList()
+    extras ?: return titleActions(
+        null,
+        tmdbOn,
+        c.askForTmdbKey,
+        trailer = null,
+        otherTrailers = null,
+        similar = null,
+        showCast = {},
+        showAbout = if (film) null else ({}),
+        showTech = if (film) ({}) else null,
+        detailsRead = false,
+        // All greyed out while read (the links' row greys itself out while it has none). Not read: what asks for a
+        // TMDB key still does.
+    ).map { if (!reading || it is ItemAction.Links) it else greyedOption(it.label, it.help) }
     val trailer = trailerAction(
         extras.details?.trailer,
         { trailerScreen(playlistId, id, film, it) },
@@ -180,8 +201,8 @@ fun tabOf(film: Boolean) = if (film) Tab.MOVIES else Tab.SERIES
 
 /**
  * A title's options away from its page: [base] (what the card itself offers), then what its page's More… offers
- * ([more]: by default [titleExtraActions], which come in once the server answers; it gets what opens a panel). One of
- * the title's panels opens in place of the options. Back on it goes back to the options, on the option that opened it
+ * ([more]: by default [titleExtraActions]; it gets what opens a panel). The options show once [ready] (what they read
+ * from the app's own database, so that none moves later). One of the title's panels opens in place of the options. Back on it goes back to the options, on the option that opened it
  * (the owner, 2026-11-26). Film or series [id] is on [playlistId].
  */
 @Composable
@@ -195,14 +216,16 @@ fun TitleOptions(
     extras: TitleExtras?,
     base: List<ItemAction>,
     close: () -> Unit,
+    ready: Boolean = true,
+    reading: Boolean = extras == null,
     more: @Composable (open: (TitlePanel) -> Unit) -> List<ItemAction> = { open ->
-        titleExtraActions(c, playlistId, id, film, title, extras, open)
+        titleExtraActions(c, playlistId, id, film, title, extras, open, reading)
     },
 ) {
     var panel by remember { mutableStateOf<TitlePanel?>(null) }
     val used = remember { mutableStateOf<OptionPlace?>(null) }
     val actions = base + more { panel = it }
-    if (panel == null) ItemActionsPanel(title, actions, close, used = used)
+    if (panel == null && ready) ItemActionsPanel(title, actions, close, used = used)
     TitlePanels(panel, playlistId, id, title, extras, film, dismiss = close) { panel = null }
 }
 

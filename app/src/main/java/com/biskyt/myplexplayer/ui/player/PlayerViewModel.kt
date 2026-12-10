@@ -85,10 +85,12 @@ class PlayerViewModel(c: AppContainer, appContext: Context, private val screen: 
 
     override fun menuActions(): List<ItemAction> {
         val ch = channel ?: return emptyList()
-        // All about the programme that plays, first (the owner, 2026-11-26: not a button on the controls).
-        val about = about?.takeIf { it.description != null || it.subtitle != null }?.let {
-            ItemAction.Run(appString(R.string.player_about_programme)) { sheet = Sheet.ABOUT }
-        }
+        // All about the programme that plays, first (the owner, 2026-11-26: not a button on the controls). Greyed out
+        // while the guide says nothing about it, so that the options do not move (the owner, 2026-12-10).
+        val about = ItemAction.Run(
+            appString(R.string.player_about_programme),
+            enabled = about?.let { it.description != null || it.subtitle != null } == true
+        ) { sheet = Sheet.ABOUT }
         // MyPlexPlayer's own: from the start of a recording, and back to live from there.
         val where = when {
             playingFromStart -> ItemAction.Run(appString(R.string.dvr_watch_live)) {

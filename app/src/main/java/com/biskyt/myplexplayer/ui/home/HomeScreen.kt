@@ -46,6 +46,7 @@ import androidx.tv.material3.MaterialTheme
 import com.biskyt.myplexplayer.AppContainer
 import com.biskyt.myplexplayer.R
 import com.biskyt.myplexplayer.container
+import com.biskyt.myplexplayer.core.vod.EpisodeInfo
 import com.biskyt.myplexplayer.data.CHANNEL_ROW_LIMIT
 import com.biskyt.myplexplayer.data.ChannelFilter
 import com.biskyt.myplexplayer.data.VodRepository
@@ -85,13 +86,11 @@ import com.biskyt.myplexplayer.ui.common.SectionTitle
 import com.biskyt.myplexplayer.ui.common.Tab
 import com.biskyt.myplexplayer.ui.common.TabScaffold
 import com.biskyt.myplexplayer.ui.common.channelActions
-import com.biskyt.myplexplayer.ui.common.collectIds
 import com.biskyt.myplexplayer.ui.common.favouriteAction
 import com.biskyt.myplexplayer.ui.common.glowRoom
 import com.biskyt.myplexplayer.ui.common.glowRoomPadding
 import com.biskyt.myplexplayer.ui.common.guideNowNext
 import com.biskyt.myplexplayer.ui.common.liveTvShown
-import com.biskyt.myplexplayer.ui.common.markWatched
 import com.biskyt.myplexplayer.ui.common.moveAction
 import com.biskyt.myplexplayer.ui.common.onAnyTouch
 import com.biskyt.myplexplayer.ui.common.raiseOnFocus
@@ -106,14 +105,14 @@ import com.biskyt.myplexplayer.ui.phone.PhoneHome
 import com.biskyt.myplexplayer.ui.player.DescribedEpisode
 import com.biskyt.myplexplayer.ui.player.describe
 import com.biskyt.myplexplayer.ui.theme.LocalFormFactor
-import com.biskyt.myplexplayer.ui.vod.TitleExtras
+import com.biskyt.myplexplayer.ui.vod.TitleExtrasRead
 import com.biskyt.myplexplayer.ui.vod.TitleOptions
 import com.biskyt.myplexplayer.ui.vod.TitlePanel
 import com.biskyt.myplexplayer.ui.vod.carryOnEpisode
-import com.biskyt.myplexplayer.ui.vod.deleteAction
 import com.biskyt.myplexplayer.ui.vod.episodeAndShowActions
 import com.biskyt.myplexplayer.ui.vod.episodeOwnActions
 import com.biskyt.myplexplayer.ui.vod.filmOwnActions
+import com.biskyt.myplexplayer.ui.vod.greyedOption
 import com.biskyt.myplexplayer.ui.vod.rememberTitleExtras
 import com.biskyt.myplexplayer.ui.vod.titleExtraActions
 import kotlinx.coroutines.Dispatchers
@@ -610,9 +609,10 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, movable: 
     when (tile) {
         is HomeTile.Channel -> {
             val ch = tile.ch
-            // Not read yet (the launcher's options can open before anything else): a card on Favourites is one.
+            // Shown once read (the launcher's options can open before anything else), so that the option does not
+            // change under the remote (the owner, 2026-12-10).
             val favourites by vm.favouriteSets.channels.collectAsState()
-            val favourite = favourites?.contains(ch.streamId) ?: (tile.list == ChannelFilter.Favourites)
+            val favourite = ch.streamId in (favourites ?: return)
             val watch = stringResource(R.string.common_watch)
             val removeRecent = stringResource(R.string.home_remove_recent)
             val actions = buildList {
@@ -641,7 +641,9 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, movable: 
         }
         is HomeTile.CarryOn -> CarryOnOptions(tile.p, onDismiss)
         is HomeTile.New -> {
-            val favourite = tile.card.id in vm.favouriteSets.of(tile.type).collectIds()
+            // Shown once read, as a channel's.
+            val favourites by vm.favouriteSets.of(tile.type).collectAsState()
+            val favourite = tile.card.id in (favourites ?: return)
             val actions = vodActions(pid, tile.type, tile.card.id, favourite) { vm.setVodFavourite(pid, tile.type, tile.card.id, it) }
             ItemActionsPanel(tile.card.title, actions, close)
         }
@@ -661,8 +663,12 @@ private fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean)
     val close = { onDismiss(false) }
     val series = p.seriesId
     val c = LocalContext.current.container
-    val extras = rememberTitleExtras(c, p.playlistId, if (series == null) CAT_MOVIE else CAT_SERIES, series ?: p.itemId)
-    val canDelete by produceState(false, p.playlistId) { value = c.vod.canDelete(p.playlistId) }
+    val read = rememberTitleExtras(c, p.playlistId, if (series == null) CAT_MOVIE else CAT_SERIES, series ?: p.itemId)
+    val extras = read.extras
+    // Null until the server answers: Delete is greyed out until then.
+    val canDelete by produceState<Boolean?>(null, p.playlistId) { value = c.vod.canDelete(p.playlistId) }
+    // Read before the options show (the app's own database): the favourite option does not change under the remote.
+    val favourite = rememberVodFavourite(c, p.playlistId, if (series == null) CAT_MOVIE else CAT_SERIES, series ?: p.itemId)
     val card = listOf(
         ItemAction.Open(
             stringResource(if (p.upNext) R.string.home_play_next_episode else R.string.home_resume),
@@ -681,18 +687,20 @@ private fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean)
             ItemAction.Open(stringResource(R.string.common_all_episodes), Screen.SeriesDetails(p.playlistId, series, p.season, p.episode))
         }
     )
-    TitleOptions(c, p.playlistId, series ?: p.itemId, film = series == null, p.title, extras, card, close) { open ->
+    val id = series ?: p.itemId
+    TitleOptions(c, p.playlistId, id, film = series == null, p.title, extras, card, close, ready = favourite != null) { open ->
         if (series == null) {
-            filmMore(p, extras, canDelete, open, onDismiss)
+            filmMore(p, read, favourite, canDelete, open, onDismiss)
         } else {
-            episodeMore(p, series, extras, canDelete, open, onDismiss)
+            episodeMore(p, series, read, favourite, canDelete, open, onDismiss)
         }
     }
 }
 
 /**
  * What the film page's More… offers for film [p]. These are Watched, favourites and then the server's details' options.
- * [open] opens their panels. Delete shows when the server allows it ([canDelete]). Watched and Delete call [onAnswer]
+ * [open] opens their panels. Delete is greyed out until the server says it allows it ([canDelete]), and when it does
+ * not. [favourite] is the film's, read before. Watched and Delete call [onAnswer]
  * when the server answers, and this closes the panel. The answer is true if the server took the change, as the card
  * then goes.
  */
@@ -700,8 +708,9 @@ private fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean)
 @Suppress("LongParameterList") // the card and what its options need
 private fun filmMore(
     p: WatchProgressEntity,
-    extras: TitleExtras?,
-    canDelete: Boolean,
+    read: TitleExtrasRead,
+    favourite: Boolean?,
+    canDelete: Boolean?,
     open: (TitlePanel) -> Unit,
     onAnswer: (removed: Boolean) -> Unit
 ): List<ItemAction> {
@@ -711,10 +720,10 @@ private fun filmMore(
         p.title,
         watched = false,
         setWatched = { watched -> c.answer({ vod.setWatched(p.playlistId, p.itemId, null, watched) }, onAnswer) },
-        rememberVodFavourite(c, p.playlistId, CAT_MOVIE, p.itemId),
+        favourite,
         { c.appScope.launch { c.vod.setFavourite(p.playlistId, CAT_MOVIE, p.itemId, it) } },
-        titleExtraActions(c, p.playlistId, p.itemId, film = true, p.title, extras, open),
-        delete = if (canDelete) {
+        titleExtraActions(c, p.playlistId, p.itemId, film = true, p.title, read.extras, open, read.reading),
+        delete = if (canDelete == true) {
             { c.answer({ vod.deleteMovie(p.playlistId, p.itemId) }, onAnswer) }
         } else {
             null
@@ -742,8 +751,10 @@ private fun rememberVodFavourite(c: AppContainer, playlistId: Long, type: String
 
 /**
  * What the series page's More… offers under "This episode" and "The show" for card [p] of [series]. [open] opens
- * their panels. "This episode" is the episode that Play plays, once the server has listed the episodes ([extras]).
- * Until then, or if the list does not come, it is the card's own episode, with only Watched and Delete.
+ * their panels. "This episode" is the episode that Play plays, once the server has listed the episodes ([read]).
+ * While it lists them, its options are greyed out in their places (the owner, 2026-12-10: the options must not move).
+ * If the list does not come, it is the card's own episode, with only Watched and Delete. [favourite] is the show's,
+ * read before. Delete is greyed out until the server says it allows it ([canDelete]), and when it does not.
  * Watched, Not watched and Delete call [onAnswer] when the server answers, and this closes the panel. The answer is
  * true only if the card's own episode changed, as only then does the card go from the row.
  */
@@ -752,12 +763,14 @@ private fun rememberVodFavourite(c: AppContainer, playlistId: Long, type: String
 private fun episodeMore(
     p: WatchProgressEntity,
     series: Long,
-    extras: TitleExtras?,
-    canDelete: Boolean,
+    read: TitleExtrasRead,
+    favourite: Boolean?,
+    canDelete: Boolean?,
     open: (TitlePanel) -> Unit,
     onAnswer: (removed: Boolean) -> Unit
 ): List<ItemAction> {
     val c = LocalContext.current.container
+    val extras = read.extras
     val episode = extras?.episodes?.let { carryOnEpisode(it, p.itemId, p.finished) }
     // As the series page and the player describe it: the server's words, scores and people, then TMDB's where it has none.
     val described by produceState<DescribedEpisode?>(null, episode, extras?.details?.tmdbId) {
@@ -771,7 +784,7 @@ private fun episodeMore(
     fun setWatched(id: Long): (Boolean) -> Unit = { watched ->
         c.answer({ vod.setWatched(p.playlistId, id, series, watched) }) { onAnswer(it && id == p.itemId) }
     }
-    fun delete(id: Long): (() -> Unit)? = if (canDelete) {
+    fun delete(id: Long): (() -> Unit)? = if (canDelete == true) {
         {
             c.answer({ vod.deleteEpisode(p.playlistId, series, id) != VodRepository.EpisodeDeleted.NOTHING }) {
                 onAnswer(it && id == p.itemId)
@@ -781,14 +794,7 @@ private fun episodeMore(
         null
     }
     val d = described
-    val own = if (d == null || episode == null) {
-        // No episode list yet: the card's own episode, as the card shows it.
-        listOfNotNull(
-            if (!p.finished) markWatched(false, setWatched(p.itemId)) else null,
-            if (p.started) markWatched(true, setWatched(p.itemId)) else null,
-            delete(p.itemId)?.let { deleteAction(p.episodeTitle ?: p.title, it) }
-        )
-    } else {
+    val own = if (d != null && episode != null) {
         val e = d.episode
         // The card's own episode has its progress. The next one, after one watched, has none yet.
         val same = e.id == p.itemId
@@ -801,16 +807,44 @@ private fun episodeMore(
             setWatched = setWatched(e.id),
             delete = delete(e.id)
         )
+    } else {
+        carryOnEpisodeStandIn(p, reading = read.reading || episode != null, setWatched(p.itemId), delete(p.itemId))
     }
-    val favourite = rememberVodFavourite(c, p.playlistId, CAT_SERIES, series)
     // The owner, 2026-11-25: the card can delete its episode, but not the series or its watched episodes.
-    val show = titleExtraActions(c, p.playlistId, series, film = false, p.title, extras, open) +
+    val show = titleExtraActions(c, p.playlistId, series, film = false, p.title, extras, open, read.reading) +
         listOfNotNull(
             favourite?.let { f ->
                 favouriteAction(f) { c.appScope.launch { c.vod.setFavourite(p.playlistId, CAT_SERIES, series, it) } }
             }
         )
     return episodeAndShowActions(own, show)
+}
+
+/**
+ * "This episode" for card [p] before the episode that Play plays is known: [episodeOwnActions] for the card's own
+ * episode, as its card tells of it, so the same options in the same places. While the server lists the episodes
+ * ([reading]), all are greyed out, and Watched is as it will be: an episode watched to its end
+ * ([WatchProgressEntity.finished]) has the next one up, not watched yet. When the list does not come, the card's own
+ * episode can still be marked ([setWatched]) and deleted ([delete]).
+ */
+private fun carryOnEpisodeStandIn(
+    p: WatchProgressEntity,
+    reading: Boolean,
+    setWatched: (Boolean) -> Unit,
+    delete: (() -> Unit)?
+): List<ItemAction> {
+    val e = EpisodeInfo(p.itemId, p.season ?: 0, p.episode ?: 0, p.episodeTitle.orEmpty(), "", null, null, null)
+    // The next one, after one watched to its end, has no progress yet.
+    val own = episodeOwnActions(
+        DescribedEpisode(p.title, e),
+        finished = p.finished && !reading,
+        started = p.started && !(reading && p.finished),
+        describe = {},
+        showCast = {},
+        setWatched = setWatched,
+        delete = delete
+    )
+    return if (reading) own.map { greyedOption(it.label, it.help) } else own
 }
 
 /** A favourite film's or series' options: open it, favourites and Move, then what its page's More… offers. */
@@ -823,8 +857,8 @@ private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, m
         vm.setVodFavourite(pid, tile.type, tile.card.id, favourite)
         if (!favourite) onDismiss(true)
     } + listOfNotNull(moveAction(vm.mover, tile.type, tile.card.id, close, VOD_ROW_LIMIT)?.takeIf { movable })
-    val extras = rememberTitleExtras(c, pid, tile.type, tile.card.id)
-    TitleOptions(c, pid, tile.card.id, tile.type == CAT_MOVIE, tile.card.title, extras, base, close)
+    val read = rememberTitleExtras(c, pid, tile.type, tile.card.id)
+    TitleOptions(c, pid, tile.card.id, tile.type == CAT_MOVIE, tile.card.title, read.extras, base, close, reading = read.reading)
 }
 
 @Composable

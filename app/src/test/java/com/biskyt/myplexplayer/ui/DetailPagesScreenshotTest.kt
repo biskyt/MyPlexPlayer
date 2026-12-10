@@ -18,6 +18,7 @@ import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.idleFrames
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFilmPage
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.initials
@@ -100,7 +101,7 @@ class DetailPagesScreenshotTest {
         filmPage()
         compose.click("More…")
         compose.waitForText("Technical info", stepMs = 50)
-        compose.waitForText("Delete…", stepMs = 50)
+        compose.waitForEnabled("Delete…")
         compose.waitAdvancingClock(stepMs = 50) { "Mark as watched" in compose.focusedText() }
         capture("screenshots/redesign-plex-film-more.png")
     }
@@ -144,7 +145,7 @@ class DetailPagesScreenshotTest {
         seriesPage()
         compose.click("More…")
         compose.waitForText("THE SHOW", stepMs = 50)
-        compose.waitForText("Delete the series…", stepMs = 50)
+        compose.waitForEnabled("Delete the series…")
         compose.waitAdvancingClock(stepMs = 50) { "Resume from" in compose.focusedText() }
         capture("screenshots/redesign-plex-series-more.png")
     }

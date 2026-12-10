@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelProvider
@@ -18,6 +19,7 @@ import com.biskyt.myplexplayer.testutil.addSyncedHomePlex
 import com.biskyt.myplexplayer.testutil.backOnPanel
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFocus
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.formatDate
@@ -118,8 +120,9 @@ class EpisodeCastUiTest {
     }
 
     /** Two Cast and crew: the episode's (first, under This episode) and the show's. */
+    // Both there from the start (the owner, 2026-12-10: the options do not move); the episode's greyed out until read.
     private fun waitForTwoCasts() = compose.waitAdvancingClock(stepMs = 50) {
-        compose.onAllNodes(hasText("Cast and crew") and hasClickAction()).fetchSemanticsNodes().size == 2
+        compose.onAllNodes(hasText("Cast and crew") and hasClickAction() and isEnabled()).fetchSemanticsNodes().size == 2
     }
 
     @Test
@@ -143,7 +146,8 @@ class EpisodeCastUiTest {
     @Test
     fun `an episode's description gives its TMDB score and who directed and wrote it, when the server has neither`() {
         openPilotOptions()
-        compose.waitAdvancingClock(stepMs = 50) { shown("Episode description") }
+        // There at once, greyed out until TMDB answers (the owner, 2026-12-10: the options do not move).
+        compose.waitForEnabled("Episode description")
         clickFirst("Episode description")
         compose.waitForText("Directed by ${FakeTmdb.EPISODE_DIRECTOR} · Written by ${FakeTmdb.EPISODE_WRITER}", stepMs = 50)
         compose.waitForText("81%", stepMs = 50)
@@ -201,6 +205,7 @@ class EpisodeCastUiTest {
         compose.runOnIdle { vm.sheet = PlaybackViewModel.Sheet.MORE }
         compose.waitForText("THIS EPISODE", stepMs = 50)
         compose.waitForText("PLAYBACK", stepMs = 50) // the player's own options, under their own heading
+        compose.waitForEnabled("Episode description")
         clickFirst("Episode description")
         compose.waitForText("Directed by ${FakeTmdb.EPISODE_DIRECTOR} · Written by ${FakeTmdb.EPISODE_WRITER}", stepMs = 50)
         // Back goes back to More, on the option that opened the panel (the owner, 2026-11-26).

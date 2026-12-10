@@ -187,6 +187,12 @@ class Recordings(
     /** Source [playlistId]'s state as last read, for a screen's first frame. */
     fun current(playlistId: Long): RecordingState = states.value[playlistId] ?: RecordingState.NONE
 
+    /** As [watch], but null until the state was read from the server once (see RecordOptions). */
+    fun watchRead(playlistId: Long): Flow<RecordingState?> = states.map { it[playlistId] }.distinctUntilChanged()
+
+    /** Source [playlistId]'s state as last read, or null when it was never read. */
+    fun read(playlistId: Long): RecordingState? = states.value[playlistId]
+
     /** Source [playlistId]'s state as it changes, without asking the server (the guide's [observe] does). */
     fun watch(playlistId: Long): Flow<RecordingState> = states.map { it[playlistId] ?: RecordingState.NONE }.distinctUntilChanged()
 

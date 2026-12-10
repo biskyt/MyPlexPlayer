@@ -41,6 +41,8 @@ import com.biskyt.myplexplayer.ui.vod.acting
 import com.biskyt.myplexplayer.ui.vod.castAndCrew
 import com.biskyt.myplexplayer.ui.vod.episodeAndShowActions
 import com.biskyt.myplexplayer.ui.vod.episodeCastAction
+import com.biskyt.myplexplayer.ui.vod.episodeDescriptionOption
+import com.biskyt.myplexplayer.ui.vod.greyedOption
 import com.biskyt.myplexplayer.ui.vod.onTmdbKeyAdded
 import com.biskyt.myplexplayer.ui.vod.personScreen
 import com.biskyt.myplexplayer.ui.vod.tabOf
@@ -135,9 +137,18 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         // A trailer has none: its title's options are on the title's page.
         if (screen.trailer != null) return emptyList()
         readDescribedOnce()
-        val d = described ?: return showActions()
-        val episode = listOfNotNull(
-            episodeDescriptionAction(d) { openPanel(TitlePanel.Describe(d)) },
+        // An episode not read yet: its options greyed out in their places, so that they do not move in (the owner,
+        // 2026-12-10).
+        val d = described ?: return if (series == null) {
+            showActions()
+        } else {
+            episodeAndShowActions(
+                listOf(greyedOption(appString(R.string.player_description)), greyedOption(appString(R.string.vod_cast_crew))),
+                showActions()
+            )
+        }
+        val episode = listOf(
+            episodeDescriptionOption(d) { openPanel(TitlePanel.Describe(d)) },
             episodeCastAction(d.extras?.credits) {
                 d.extras?.credits?.let { showCast(CastList(episodeName(d.episode), castAndCrew(it), it.acting())) }
             },
@@ -146,7 +157,10 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
     }
 
     /** The film's, or the episode's show's: as its page offers them, with no trailers. */
-    private fun showActions(): List<ItemAction> = listOfNotNull(
+    private fun showActions(): List<ItemAction> = playedCast().let { played -> showActions(played) }
+
+    /** [showActions], with the film's own cast and crew from the item played ([played], until its details are read). */
+    private fun showActions(played: CastList?): List<ItemAction> = listOfNotNull(
         favouriteAction(favourite) { add ->
             viewModelScope.launch {
                 c.vod.setFavourite(screen.playlistId, favouriteType, favouriteId, add)
@@ -176,24 +190,27 @@ class VodPlayerViewModel(c: AppContainer, appContext: Context, private val scree
         otherTrailers = null,
         // More like this asks TMDB only when it opens.
         similar = { id -> Screen.MoreLike(screen.playlistId, id, series = series != null, showTitle, tab) },
-        showCast = { details?.let { d -> showCast(CastList(showTitle, castAndCrew(d), d.cast.size)) } },
-        // A show's only, once the details are read: the About panel shows what they hold.
-        showAbout = { openPanel(TitlePanel.About) }.takeIf { details != null && series != null },
+        showCast = {
+            details?.let { d -> showCast(CastList(showTitle, castAndCrew(d), d.cast.size)) } ?: played?.let(::showCast)
+        },
+        // A show's only (greyed out until the details are read: the About panel shows what they hold).
+        showAbout = { openPanel(TitlePanel.About) }.takeIf { series != null },
         film = series == null,
         trailers = false,
-    ) + listOfNotNull(playedCastAction())
+        castKnown = played != null,
+        // The player's About panel shows the details as read: greyed out until they are.
+        detailsRead = details != null,
+    )
 
     /**
-     * A film's Cast and crew from the item that plays, while its details are not read (or could not be): the same
-     * people, as the server lists them for the item.
+     * A film's own cast and crew, from the item played, until its details are read: its Cast and crew shows them in the
+     * meantime. Null when there is none, or once the details are read.
      */
-    private fun playedCastAction(): ItemAction? {
+    private fun playedCast(): CastList? {
         val playing = current?.takeIf { details == null && series == null } ?: return null
         val facts = playing.stream.plex?.facts ?: return null
         val credits = TmdbCredits(facts.cast, emptyList(), facts.directors, facts.writers).takeUnless { it.isEmpty } ?: return null
-        return ItemAction.Run(appString(R.string.vod_cast_crew)) {
-            showCast(CastList(playing.title, castAndCrew(credits), credits.acting()))
-        }
+        return CastList(playing.title, castAndCrew(credits), credits.acting())
     }
 
     /**

@@ -379,15 +379,21 @@ private fun Picker(vm: VodBrowseViewModel, pick: VodBrowseViewModel.Pick, view: 
     ItemActionsPanel(appString(pick.title), actions, close)
 }
 
-/** Holding OK on a poster: open it, favourites, and in Favourites, move it. */
+/**
+ * Holding OK on a poster: open it, favourites, and in Favourites, move it. The options show once the app's own data is
+ * read (favourites, watched), and what the server answers (Delete, Delete watched episodes) is greyed out until then, so
+ * that the options do not move (the owner, 2026-12-10).
+ */
 @Composable
 private fun PosterOptions(vm: VodBrowseViewModel, card: VodCard, view: VodView, pid: Long) {
     val close = { vm.optionsFor = null }
     val favourites by vm.favouriteIds.collectAsState()
     val favourite = favourites?.let { card.id in it }
     val inFavourites = view.show == VodShow.FAVOURITES
-    val watched by produceState<Boolean?>(null, card) { value = vm.watched(card) }
-    val canDelete by produceState(false, card) { value = vm.canDelete() }
+    // Null until read; read, it holds null when it is not known (a series not counted yet).
+    val watchedRead by produceState<List<Boolean?>?>(null, card) { value = listOf(vm.watched(card)) }
+    val watched = watchedRead?.single()
+    val canDelete by produceState<Boolean?>(null, card) { value = vm.canDelete() }
     val autoDelete = remember(card) { vm.autoDelete(pid, card) }
     val actions = vodActions(pid, vm.type, card.id, favourite) {
         vm.setFavourite(card, it)
@@ -398,21 +404,20 @@ private fun PosterOptions(vm: VodBrowseViewModel, card: VodCard, view: VodView, 
         }
     } + listOfNotNull(
         moveAction(vm.mover, vm.type, card.id, close)?.takeIf { inFavourites && favourite == true },
-        // Last: it's read once the menu is open, and mustn't move the entries above it.
         watched?.let { w ->
             markWatched(w) {
                 close()
                 vm.setWatched(pid, card, it)
             }
-        },
+        } ?: greyedOption(appString(R.string.common_mark_watched)),
         when {
-            !canDelete -> null
+            canDelete != true -> greyedDelete(series = vm.type == CAT_SERIES)
             vm.type == CAT_SERIES -> deleteSeriesAction(card.title, card.episodes) { vm.delete(pid, card) }
             else -> deleteAction(card.title) { vm.delete(pid, card) }
         },
         autoDelete?.action()
     )
-    ItemActionsPanel(card.title, actions, close)
+    if (favourites != null && watchedRead != null) ItemActionsPanel(card.title, actions, close)
 }
 
 @Composable

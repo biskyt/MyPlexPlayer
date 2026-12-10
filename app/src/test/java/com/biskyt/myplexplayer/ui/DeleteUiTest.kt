@@ -1,8 +1,11 @@
 package com.biskyt.myplexplayer.ui
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.testutil.FakePlex
@@ -61,6 +64,8 @@ class DeleteUiTest {
         compose.waitForText(title, stepMs = 50)
         compose.onAllNodes(hasText(title) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitForText(shown, stepMs = 50)
+        // Greyed out in its place until the server answers (Delete, until it says it allows it): wait until it is not.
+        compose.waitAdvancingClock(stepMs = 50) { compose.onAllNodes(hasText(shown) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun click(text: String) = compose.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
@@ -94,13 +99,14 @@ class DeleteUiTest {
     }
 
     @Test
-    fun `no delete where the server doesn't allow it`() {
+    fun `Delete is greyed out where the server doesn't allow it`() {
         plex.allowsDeletion = false
         show(Screen.Movies())
         options("Big Buck Bunny", "Mark as watched")
         compose.waitAdvancingClock(stepMs = 50) { plex.deletionAsked > 0 }
         compose.idleFrames()
-        assertEquals(0, compose.onAllNodes(hasText("Delete…")).fetchSemanticsNodes().size)
+        // In its place, so that the options do not move (the owner, 2026-12-10).
+        compose.onNode(hasText("Delete…") and hasClickAction()).assert(isNotEnabled())
     }
 
     @Test
@@ -214,10 +220,10 @@ class DeleteUiTest {
     }
 
     @Test
-    fun `an episode without one has no entry for it, and the page no hint about the options`() {
+    fun `an episode without one has its entry greyed out, and the page no hint about the options`() {
         show(Screen.SeriesDetails(source, 21))
         options("Pilot", "Mark as watched")
-        assertEquals(0, compose.onAllNodes(hasText("Episode description")).fetchSemanticsNodes().size)
+        compose.onNode(hasText("Episode description") and hasClickAction()).assert(isNotEnabled())
         assertEquals(0, compose.onAllNodes(hasText("hold OK", substring = true)).fetchSemanticsNodes().size)
     }
 }

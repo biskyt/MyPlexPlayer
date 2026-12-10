@@ -1004,6 +1004,12 @@ These are built in already (or planned, for the Plex ones). Keep them when chang
   setting to turn it off.
 - **Subtitles** default to forced subtitles only, in the system language. Settings choose the default language or
   turn subtitles off.
+- **Options that do not move** (the owner, 2026-12-10, in place of the 2026-12-08 ruling for the Plex options): every
+  options panel has all its items from its first frame. An item that needs the app's own database (a favourite, a
+  watched mark, a programme's description) is read before the panel shows. An item that needs the server or TMDB is
+  shown greyed out until it answers, and stays greyed out when there is nothing (no cast, no links, Delete on a server
+  that does not allow it). See `greyedOption` (VodItemActions.kt), `titleActions`, `TitleOptions(ready)`,
+  `TitleExtrasRead` and `OptionsInPlaceUiTest`.
 - **Movies and TV Shows grids** (0.10.0): Category, Filter and Sort pills above the grid (no category column). The
   remote's routes off the top row are the owner's rule, tested in `GridRoutesUiTest`: up goes to the pills only from a
   poster under them, otherwise to the menu; right off the row's end goes to the pills only from a short row.

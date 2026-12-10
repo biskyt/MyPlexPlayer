@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +26,6 @@ import com.biskyt.myplexplayer.ui.common.BoardPanelTitle
 import com.biskyt.myplexplayer.ui.common.ChannelLogo
 import com.biskyt.myplexplayer.ui.common.ProgrammeAbout
 import com.biskyt.myplexplayer.ui.common.ScheduleList
-import com.biskyt.myplexplayer.ui.common.collectIds
 import com.biskyt.myplexplayer.ui.common.favouriteIcon
 import com.biskyt.myplexplayer.ui.common.favouriteLabel
 import com.biskyt.myplexplayer.ui.common.formatTime
@@ -40,11 +40,16 @@ import com.biskyt.myplexplayer.ui.theme.bd
 @Composable
 fun ChannelOptionsSheet(ch: ChannelEntity, vm: LiveViewModel, play: (ChannelEntity) -> Unit) {
     val nav = LocalNavigator.current
-    val favs = vm.favouriteIds.collectIds()
+    val favourites by vm.favouriteIds.collectAsState()
     var showGuide by remember { mutableStateOf(false) }
     val close = vm::closeOptions
     val programme = vm.optionsProgramme
     val findKind = programme?.let(vm::findKind)
+    val details by rememberDetails(ch.playlistId, programme)
+    // Shown once the favourites and what the guide says are read (the app's own database), so that nothing moves the
+    // options once they show (the owner, 2026-12-10).
+    val favs = favourites ?: return
+    if (programme != null && details == null) return
     // The channel's guide is a list of its own, which does not go in a scrolling column.
     BoardPanel(onDismiss = { if (showGuide) showGuide = false else close() }, scroll = !showGuide) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(bottom = 6.bd)) {
@@ -58,7 +63,7 @@ fun ChannelOptionsSheet(ch: ChannelEntity, vm: LiveViewModel, play: (ChannelEnti
             BoardPanelTitle(programmeTitle(programme.title), small = true)
             BoardPanelSubtitle("${formatTime(programme.startMs)} – ${formatTime(programme.stopMs)}", Modifier.padding(bottom = 4.bd))
             // What the guide says about it, in full (as far as the panel has room, above its options).
-            rememberDetails(ch.playlistId, programme).value?.let { ProgrammeAbout(it, maxLines = 5, Modifier.padding(bottom = 4.bd)) }
+            details?.let { ProgrammeAbout(it, maxLines = 5, Modifier.padding(bottom = 4.bd)) }
         }
         if (showGuide) {
             ScheduleList(rememberSchedule(ch.playlistId, ch.streamId), onSelect = {

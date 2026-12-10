@@ -28,7 +28,7 @@ class AutoDeleteChoice(
     private val playlistId: Long,
     private val seriesId: Long,
 ) {
-    /** As shown; null until read, or when it can't be (then the menu leaves it out). */
+    /** As shown; null until read, or when it can't be (then the menu greys it out). */
     var value by mutableStateOf<PlexAutoDelete?>(null)
         private set
     private var saved: PlexAutoDelete? = null
@@ -64,10 +64,10 @@ class AutoDeleteChoice(
         }
     }
 
-    /** Its row in a menu, once read. */
-    fun action(): ItemAction? = value?.let {
+    /** Its row in a menu: greyed out until read, or when it can't be, so that the menu does not move. */
+    fun action(): ItemAction = value?.let {
         ItemAction.Cycle(appString(R.string.vod_auto_delete), autoDeleteName(it), ::step)
-    }
+    } ?: greyedOption(appString(R.string.vod_auto_delete))
 
     private companion object {
         const val SAVE_AFTER_MS = 800L

@@ -13,7 +13,9 @@ import com.biskyt.myplexplayer.testutil.TestApp
 import com.biskyt.myplexplayer.testutil.addSyncedHomePlex
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForText
+import com.biskyt.myplexplayer.ui.common.ItemAction
 import com.biskyt.myplexplayer.ui.common.formatDate
 import com.biskyt.myplexplayer.ui.player.PlaybackViewModel
 import com.biskyt.myplexplayer.ui.player.VodPlayerViewModel
@@ -62,7 +64,7 @@ class PlayerDescriptionUiTest {
     fun `More shows the episode's description over the player, with when it was first shown`() {
         playPilot("The crew meet for the first time.", aired = "2014-06-26")
         compose.runOnIdle { vm.sheet = PlaybackViewModel.Sheet.MORE }
-        compose.waitForText("Episode description")
+        compose.waitForEnabled("Episode description")
         compose.onNode(hasText("Episode description") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForText("The crew meet for the first time.")
         compose.waitForText("First shown ${formatDate(LocalDate.of(2014, 6, 26))}")
@@ -77,8 +79,10 @@ class PlayerDescriptionUiTest {
     }
 
     @Test
-    fun `an episode with no description or date has no Episode description item`() {
+    fun `an episode with no description or date has its Episode description item greyed out`() {
         playPilot(null)
-        assertFalse(compose.runOnIdle { vm.menuActions().any { it.label == "Episode description" } })
+        // In its place, so that the options do not move (the owner, 2026-12-10).
+        val item = compose.runOnIdle { vm.menuActions().single { it.label == "Episode description" } }
+        assertFalse((item as ItemAction.Run).enabled)
     }
 }
