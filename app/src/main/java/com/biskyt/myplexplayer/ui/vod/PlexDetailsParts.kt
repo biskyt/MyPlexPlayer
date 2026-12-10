@@ -113,7 +113,7 @@ fun OtherTrailersPanel(
 fun tmdbOption(label: String, help: String?, noKey: (() -> Unit)?, run: (() -> Unit)?): ItemAction.Run = when {
     run != null -> ItemAction.Run(label, help, run = run)
     noKey != null -> ItemAction.Run(label, help, run = noKey)
-    else -> ItemAction.Run(label, help, enabled = false) {}
+    else -> greyedOption(label, help)
 }
 
 /**
@@ -124,8 +124,9 @@ fun tmdbOption(label: String, help: String?, noKey: (() -> Unit)?, run: (() -> U
  * info ([showTech]: a film's page has one, a show not) and its links in one row. A [film]'s items have a help line under
  * them, as its board draws them.
  *
- * The options that can need TMDB (Play trailer, Other trailers and More like this) are always there (the owner,
- * 2026-12-08: the server's options stay as they were): each is a [tmdbOption]. Without a key ([tmdbOn] false), it opens
+ * Every option is always there, so that the options never move once the panel shows (the owner, 2026-12-10). One
+ * with nothing to show (no cast and crew, no links) is greyed out. The options that can need TMDB (Play trailer, Other
+ * trailers and More like this) are each a [tmdbOption]. Without a key ([tmdbOn] false), it opens
  * the key panel ([askKey]). More like this for a title the server gives no TMDB id is greyed out even then: a key would
  * not help.
  * [trailers] false leaves out the two trailer options (the player).
@@ -142,12 +143,19 @@ fun titleActions(
     showAbout: (() -> Unit)? = null,
     showTech: (() -> Unit)? = null,
     film: Boolean = showTech != null,
-    trailers: Boolean = true
+    trailers: Boolean = true,
+    /** Whether [showCast] has people to show, when they come from elsewhere than [details] (the player's film). */
+    castKnown: Boolean = false,
+    /**
+     * False: About and Technical info are greyed out, where their panels show only the details as read (Home's cards,
+     * the player). The title pages' panels read the details themselves, with Try again.
+     */
+    detailsRead: Boolean = true
 ): List<ItemAction> {
     fun help(id: Int) = if (film) appString(id) else null
     val noKey = askKey.takeIf { tmdbOn == false }
     fun option(label: Int, help: Int, run: (() -> Unit)?) = tmdbOption(appString(label), help(help), noKey, run)
-    val crew = details != null && (details.cast.isNotEmpty() || details.directors.isNotEmpty() || details.writers.isNotEmpty())
+    val crew = castKnown || details != null && (details.cast.isNotEmpty() || details.directors.isNotEmpty() || details.writers.isNotEmpty())
     val similarScreen = details?.tmdbId?.takeIf { tmdbOn == true }?.let { id -> similar?.invoke(id) }
     return listOfNotNull(
         if (trailers) trailer ?: option(R.string.vod_play_trailer, R.string.vod_play_trailer_help, null) else null,
@@ -158,12 +166,17 @@ fun titleActions(
             } else {
                 option(R.string.vod_similar, R.string.vod_similar_help, null)
             },
-        if (crew) ItemAction.Run(appString(R.string.vod_cast_crew), help(R.string.vod_cast_crew_help), run = showCast) else null,
-        showAbout?.let { ItemAction.Run(appString(R.string.vod_about_this_show), run = it) },
-        showTech?.let { ItemAction.Run(appString(R.string.vod_tech_info), help(R.string.vod_tech_help), run = it) },
-        details?.links?.takeIf { it.isNotEmpty() }?.let { ItemAction.Links(appString(R.string.vod_links), it) },
+        // Always there, greyed out when nobody is known, so that the options do not move (the owner, 2026-12-10).
+        ItemAction.Run(appString(R.string.vod_cast_crew), help(R.string.vod_cast_crew_help), enabled = crew, run = showCast),
+        // Their panels read the details when they are not read yet (with Try again).
+        showAbout?.let { ItemAction.Run(appString(R.string.vod_about_this_show), enabled = detailsRead, run = it) },
+        showTech?.let { ItemAction.Run(appString(R.string.vod_tech_info), help(R.string.vod_tech_help), enabled = detailsRead, run = it) },
+        linksOption(details),
     )
 }
+
+/** The title's links in one row: with none (yet), the row is greyed out (see BoardLinksRow), so that nothing moves. */
+private fun linksOption(details: VodDetails?): ItemAction = ItemAction.Links(appString(R.string.vod_links), details?.links.orEmpty())
 
 /** The cast, then who directed and wrote it (named by their job): everyone Cast and crew lists. */
 fun castAndCrew(d: VodDetails?): List<CastMember> = d?.let { it.cast + crewOf(it.directors, it.writers) }.orEmpty()
@@ -186,9 +199,12 @@ fun EpisodeCastPanel(d: DescribedEpisode, focus: Int, open: (Int, CastMember, Bo
     CastPanel(episodeLabel(d.episode), crew, stringResource(R.string.vod_cast_crew), focus, { open(it, crew[it], it < acting) }, onDismiss)
 }
 
-/** "Cast and crew" for an episode's own people ([open] opens them); null while unknown, or when nobody is known. */
-fun episodeCastAction(credits: TmdbCredits?, open: () -> Unit): ItemAction? =
-    credits?.takeUnless { it.isEmpty }?.let { ItemAction.Run(appString(R.string.vod_cast_crew), run = open) }
+/**
+ * "Cast and crew" for an episode's own people ([open] opens them): greyed out while unknown, or when nobody is known,
+ * so that the options do not move (the owner, 2026-12-10).
+ */
+fun episodeCastAction(credits: TmdbCredits?, open: () -> Unit): ItemAction =
+    ItemAction.Run(appString(R.string.vod_cast_crew), enabled = credits?.isEmpty == false, run = open)
 
 /**
  * An episode's options, then its show's, under "This episode" and "The show" (the series page and the player share

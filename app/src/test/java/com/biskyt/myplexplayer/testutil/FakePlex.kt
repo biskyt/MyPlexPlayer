@@ -151,8 +151,10 @@ class FakePlex : AutoCloseable {
     /** Whether it has Live TV (a DVR and its guide), with [channels]. */
     @Volatile var liveTv = true
 
-    /** How long a title's details take to come (a slow server). */
+    /** How long a title's details take to come (a slow server); [metadataHeld] set: once counted down (30 s at most). */
     @Volatile var metadataDelayMs = 0L
+
+    @Volatile var metadataHeld: CountDownLatch? = null
 
     /** Live TV failing for now (500), as a server still starting up might. */
     @Volatile var liveTvFails = false
@@ -344,6 +346,7 @@ class FakePlex : AutoCloseable {
             container { put("Metadata", JsonArray(episodesOf(path.split('/')[3]).map(::withState))) }
         // One item, or several ("11,12"): those it has.
         path.startsWith("/library/metadata/") -> path.substringAfterLast('/').split(',').mapNotNull(::byKey)
+            .also { metadataHeld?.await(30, TimeUnit.SECONDS) }
             .takeIf { it.isNotEmpty() }?.let { items -> details(items, request) }
             ?.setBodyDelay(metadataDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
             ?: MockResponse().setResponseCode(404)

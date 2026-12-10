@@ -188,7 +188,8 @@ class PersonPageUiTest {
         compose.waitForText("More…", stepMs = 50)
         compose.click("More…")
         compose.waitForText("Cast and crew", stepMs = 50)
-        compose.click("Cast and crew")
+        // The show's, under the episode's own.
+        compose.onAllNodes(hasText("Cast and crew") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForText("Ines Moreau", stepMs = 50)
         compose.click("Ines Moreau")
         compose.waitAdvancingClock(stepMs = 50) { (screen as? Screen.Person)?.name == "Ines Moreau" }

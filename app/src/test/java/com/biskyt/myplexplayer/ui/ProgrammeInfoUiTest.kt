@@ -4,8 +4,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -111,9 +113,10 @@ class ProgrammeInfoUiTest {
         // A gap in the guide: its programmes now start in half an hour.
         plex.guideShiftMin = mapOf("ch-1" to 60)
         runBlocking { app.container.sync.refreshNow(source).getOrThrow() }
-        // More again, which opened About, not the player on its own.
-        compose.waitForFocus("Add to favourites")
-        assertEquals(0, count("About this programme"))
+        // More again, which opened About, not the player on its own. About stays in its place, greyed out, so that the
+        // options do not move (the owner, 2026-12-10).
+        compose.waitForFocus("About this programme")
+        compose.onNode(hasText("About this programme") and hasClickAction()).assert(isNotEnabled())
     }
 
     @Test

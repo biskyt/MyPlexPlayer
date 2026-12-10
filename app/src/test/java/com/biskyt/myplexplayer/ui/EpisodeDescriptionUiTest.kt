@@ -2,8 +2,10 @@ package com.biskyt.myplexplayer.ui
 
 import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
 import com.biskyt.myplexplayer.testutil.FakePlex
@@ -19,7 +21,6 @@ import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,9 +85,10 @@ class EpisodeDescriptionUiTest {
     }
 
     @Test
-    fun `an episode with no description or date has no Episode description item`() {
+    fun `an episode with no description or date has its Episode description item greyed out`() {
         options("Second")
         compose.settle()
-        assertTrue("no Episode description item", count("Episode description") == 0)
+        // In its place, so that the options do not move (the owner, 2026-12-10).
+        compose.onNode(hasText("Episode description") and hasClickAction()).assert(isNotEnabled())
     }
 }

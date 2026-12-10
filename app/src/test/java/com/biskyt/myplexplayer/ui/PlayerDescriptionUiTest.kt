@@ -14,6 +14,7 @@ import com.biskyt.myplexplayer.testutil.addSyncedHomePlex
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
 import com.biskyt.myplexplayer.testutil.waitForText
+import com.biskyt.myplexplayer.ui.common.ItemAction
 import com.biskyt.myplexplayer.ui.common.formatDate
 import com.biskyt.myplexplayer.ui.player.PlaybackViewModel
 import com.biskyt.myplexplayer.ui.player.VodPlayerViewModel
@@ -77,8 +78,10 @@ class PlayerDescriptionUiTest {
     }
 
     @Test
-    fun `an episode with no description or date has no Episode description item`() {
+    fun `an episode with no description or date has its Episode description item greyed out`() {
         playPilot(null)
-        assertFalse(compose.runOnIdle { vm.menuActions().any { it.label == "Episode description" } })
+        // In its place, so that the options do not move (the owner, 2026-12-10).
+        val item = compose.runOnIdle { vm.menuActions().single { it.label == "Episode description" } }
+        assertFalse((item as ItemAction.Run).enabled)
     }
 }
