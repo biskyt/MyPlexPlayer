@@ -13,6 +13,7 @@ import com.biskyt.myplexplayer.testutil.TestApp
 import com.biskyt.myplexplayer.testutil.addSyncedHomePlex
 import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.ItemAction
 import com.biskyt.myplexplayer.ui.common.formatDate
@@ -63,7 +64,7 @@ class PlayerDescriptionUiTest {
     fun `More shows the episode's description over the player, with when it was first shown`() {
         playPilot("The crew meet for the first time.", aired = "2014-06-26")
         compose.runOnIdle { vm.sheet = PlaybackViewModel.Sheet.MORE }
-        compose.waitForText("Episode description")
+        compose.waitForEnabled("Episode description")
         compose.onNode(hasText("Episode description") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForText("The crew meet for the first time.")
         compose.waitForText("First shown ${formatDate(LocalDate.of(2014, 6, 26))}")

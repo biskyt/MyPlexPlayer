@@ -27,6 +27,7 @@ import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.idleFrames
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFilmPage
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.ItemAction
@@ -168,7 +169,7 @@ class PersonPageUiTest {
         show(Screen.MovieDetails(source, BoardTitles.FILM.toLong()))
         compose.waitForFilmPage()
         compose.click("More…")
-        compose.waitForText("Cast and crew", stepMs = 50)
+        compose.waitForEnabled("Cast and crew")
         compose.click("Cast and crew")
         // A writer: no part in the film, so no "… in The Long Harbour". Below the panel's fold.
         scrollPanelTo("Paul Okafor")
@@ -187,7 +188,7 @@ class PersonPageUiTest {
         compose.onNode(hasText("The Lighthouse Keeper") and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
         compose.waitForText("More…", stepMs = 50)
         compose.click("More…")
-        compose.waitForText("Cast and crew", stepMs = 50)
+        compose.waitForEnabled("Cast and crew")
         // The show's, under the episode's own.
         compose.onAllNodes(hasText("Cast and crew") and hasClickAction()).onLast().performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForText("Ines Moreau", stepMs = 50)

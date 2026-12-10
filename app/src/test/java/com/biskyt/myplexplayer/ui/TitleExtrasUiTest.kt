@@ -25,6 +25,7 @@ import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.pressAndRead
 import com.biskyt.myplexplayer.testutil.scrollToHomeRow
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFocus
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
@@ -101,7 +102,7 @@ class TitleExtrasUiTest {
         options("The Long Harbour", first = true)
         waitFor("Remove from Continue watching")
         // Once the server answers, as on the film's page.
-        waitFor("Cast and crew")
+        compose.waitForEnabled("Cast and crew")
         waitFor("Technical info")
         assertFalse(compose.onAllNodes(hasText("About this film")).fetchSemanticsNodes().isNotEmpty())
         choose("Cast and crew")
@@ -129,7 +130,7 @@ class TitleExtrasUiTest {
         waitFor("Continue watching")
         options("Coastline", first = true)
         waitFor("Play the next episode")
-        waitFor("Episode description")
+        compose.waitForEnabled("Episode description")
         choose("Episode description")
         waitFor("The Lighthouse Keeper")
         waitFor("A body on the rocks")
@@ -241,7 +242,7 @@ class TitleExtrasUiTest {
         waitFor("The Long Harbour")
         options("The Long Harbour", first = false)
         waitFor("Remove from favourites")
-        waitFor("Cast and crew")
+        compose.waitForEnabled("Cast and crew")
         choose("Cast and crew")
         waitFor("Elias")
         // Back goes back to the card's options, on Cast and crew.

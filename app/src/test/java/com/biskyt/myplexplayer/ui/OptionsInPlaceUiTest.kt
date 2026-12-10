@@ -99,7 +99,7 @@ class OptionsInPlaceUiTest {
             val option = label != null && (n.config.contains(SemanticsActions.OnClick) || label == LINKS)
             // Where it is, also below the panel's fold (its bounds are cut there). The links' row is checked by the
             // row under it: its label sits in the middle of the row, which a greyed-out option fills.
-            val own = if (option) listOf(label!! to if (label == LINKS) 0f else n.positionInRoot.y) else emptyList()
+            val own = if (option) listOf(label to if (label == LINKS) 0f else n.positionInRoot.y) else emptyList()
             return own + n.children.flatMap(::walk)
         }
         return walk(compose.onAllNodes(isRoot()).fetchSemanticsNodes().last())

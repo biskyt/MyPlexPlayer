@@ -24,6 +24,7 @@ import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.idleFrames
 import com.biskyt.myplexplayer.testutil.sendKey
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForFilmPage
 import com.biskyt.myplexplayer.testutil.waitForFocus
 import com.biskyt.myplexplayer.testutil.waitForText
@@ -212,7 +213,7 @@ class DetailPanelsUiTest {
         listOf("Tom Hale", "Elias", "Ines Moreau", "Marta").forEach { assertTrue(it, shown(it)) }
         // OK on one opens their page (PersonPageUiTest); Cast and crew is in More….
         compose.click("More…")
-        compose.waitForText("Cast and crew", stepMs = 50)
+        compose.waitForEnabled("Cast and crew")
         compose.click("Cast and crew")
         // Who directed and wrote it, after the cast.
         scrollPanelTo("Paul Okafor")

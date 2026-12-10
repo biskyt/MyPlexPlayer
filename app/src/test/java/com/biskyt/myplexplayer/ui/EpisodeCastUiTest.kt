@@ -205,6 +205,7 @@ class EpisodeCastUiTest {
         compose.runOnIdle { vm.sheet = PlaybackViewModel.Sheet.MORE }
         compose.waitForText("THIS EPISODE", stepMs = 50)
         compose.waitForText("PLAYBACK", stepMs = 50) // the player's own options, under their own heading
+        compose.waitForEnabled("Episode description")
         clickFirst("Episode description")
         compose.waitForText("Directed by ${FakeTmdb.EPISODE_DIRECTOR} · Written by ${FakeTmdb.EPISODE_WRITER}", stepMs = 50)
         // Back goes back to More, on the option that opened the panel (the owner, 2026-11-26).
