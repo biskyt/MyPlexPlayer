@@ -151,10 +151,8 @@ class FakePlex : AutoCloseable {
     /** Whether it has Live TV (a DVR and its guide), with [channels]. */
     @Volatile var liveTv = true
 
-    /** How long a title's details take to come (a slow server); [metadataHeld] set: once counted down (30 s at most). */
+    /** How long a title's details take to come (a slow server). See also [metadataHeld]. */
     @Volatile var metadataDelayMs = 0L
-
-    @Volatile var metadataHeld: CountDownLatch? = null
 
     /** Live TV failing for now (500), as a server still starting up might. */
     @Volatile var liveTvFails = false
@@ -346,8 +344,7 @@ class FakePlex : AutoCloseable {
             container { put("Metadata", JsonArray(episodesOf(path.split('/')[3]).map(::withState))) }
         // One item, or several ("11,12"): those it has.
         path.startsWith("/library/metadata/") -> path.substringAfterLast('/').split(',').mapNotNull(::byKey)
-            .also { metadataHeld?.await(30, TimeUnit.SECONDS) }
-            .takeIf { it.isNotEmpty() }?.let { items -> details(items, request) }
+            .takeIf { it.isNotEmpty() && metadataHeld?.await(30, TimeUnit.SECONDS) != false }?.let { items -> details(items, request) }
             ?.setBodyDelay(metadataDelayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
             ?: MockResponse().setResponseCode(404)
         else -> MockResponse().setResponseCode(404)
@@ -1182,3 +1179,15 @@ enum class FileReply { Missing, Empty, Silent, Unreadable }
  */
 private fun imageReply(bytes: ByteArray?): MockResponse =
     bytes?.let { MockResponse().setBody(okio.Buffer().write(it)) } ?: MockResponse().setResponseCode(404)
+
+private val metadataHolds = java.util.Collections.synchronizedMap(java.util.WeakHashMap<FakePlex, CountDownLatch>())
+
+/**
+ * Set, a title's details come only once counted down (a slow server), or after 30 s at most. Kept beside [FakePlex], not
+ * in it, which is at detekt's size limit.
+ */
+var FakePlex.metadataHeld: CountDownLatch?
+    get() = metadataHolds[this]
+    set(value) {
+        if (value == null) metadataHolds.remove(this) else metadataHolds[this] = value
+    }
