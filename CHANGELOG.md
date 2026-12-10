@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.29.0
+- MyTVLauncher shows the app's own options for recently added and favourite cards.
+
 ## 1.28.0
 - MyTVLauncher can show a Continue watching card's options from its Play Next row.
 

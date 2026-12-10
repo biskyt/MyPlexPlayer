@@ -214,8 +214,9 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Moving a favourite within its row. */
     val mover = FavouriteMover(viewModelScope, c.favourites) { playlistId.value }
 
-    fun setVodFavourite(type: String, id: Long, favourite: Boolean) = viewModelScope.launch {
-        c.vod.setFavourite(playlistId.value, type, id, favourite)
+    // The user's changes run on the app's scope: the launcher's options (see ItemOptionsActivity) close as they start one.
+    fun setVodFavourite(pid: Long, type: String, id: Long, favourite: Boolean) = c.appScope.launch {
+        c.vod.setFavourite(pid, type, id, favourite)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -225,11 +226,11 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     /** Which channels, movies and series are favourites, for their options. */
     val favouriteSets = c.favourites
 
-    fun setFavourite(ch: ChannelEntity, favourite: Boolean) = viewModelScope.launch {
+    fun setFavourite(ch: ChannelEntity, favourite: Boolean) = c.appScope.launch {
         c.channels.setFavourite(ch.playlistId, ch.streamId, favourite)
     }
 
-    fun removeRecent(ch: ChannelEntity) = viewModelScope.launch { c.channels.removeRecent(ch.playlistId, ch.streamId) }
+    fun removeRecent(ch: ChannelEntity) = c.appScope.launch { c.channels.removeRecent(ch.playlistId, ch.streamId) }
 
     val nowNext = guideNowNext(viewModelScope, c) { playlistId.value }
 
@@ -598,25 +599,35 @@ private fun LazyListScope.channelRows(
     }
 }
 
-/** Holding OK on a Home card: watch it, and favourites and the guide source, or take it off its row. */
+/**
+ * Holding OK on a Home card: watch it, and favourites and the guide source, or take it off its row. The TV's home screen
+ * shows the same options for its cards (see ItemOptionsActivity), without Move ([movable]): the launcher cannot show a
+ * card moving in its row.
+ */
 @Composable
-internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss: (removed: Boolean) -> Unit) {
+internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, movable: Boolean = true, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     when (tile) {
         is HomeTile.Channel -> {
             val ch = tile.ch
-            val favourites = vm.favouriteSets.channels.collectIds()
+            // Not read yet (the launcher's options can open before anything else): a card on Favourites is one.
+            val favourites by vm.favouriteSets.channels.collectAsState()
+            val favourite = favourites?.contains(ch.streamId) ?: (tile.list == ChannelFilter.Favourites)
             val watch = stringResource(R.string.common_watch)
             val removeRecent = stringResource(R.string.home_remove_recent)
             val actions = buildList {
                 add(ItemAction.Open(watch, Screen.Player(ch.playlistId, ch.streamId, tile.list)))
                 addAll(
-                    channelActions(ch.streamId in favourites) { favourite ->
+                    channelActions(favourite) { favourite ->
                         vm.setFavourite(ch, favourite)
                         if (!favourite && tile.list == ChannelFilter.Favourites) onDismiss(true)
                     }
                 )
-                if (tile.list == ChannelFilter.Favourites) moveAction(vm.mover, CAT_LIVE, ch.streamId, close, CHANNEL_ROW_LIMIT)?.let(::add)
+                if (movable &&
+                    tile.list == ChannelFilter.Favourites
+                ) {
+                    moveAction(vm.mover, CAT_LIVE, ch.streamId, close, CHANNEL_ROW_LIMIT)?.let(::add)
+                }
                 if (tile.list == ChannelFilter.Recent) {
                     add(
                         ItemAction.Run(removeRecent) {
@@ -631,10 +642,10 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
         is HomeTile.CarryOn -> CarryOnOptions(tile.p, onDismiss)
         is HomeTile.New -> {
             val favourite = tile.card.id in vm.favouriteSets.of(tile.type).collectIds()
-            val actions = vodActions(pid, tile.type, tile.card.id, favourite) { vm.setVodFavourite(tile.type, tile.card.id, it) }
+            val actions = vodActions(pid, tile.type, tile.card.id, favourite) { vm.setVodFavourite(pid, tile.type, tile.card.id, it) }
             ItemActionsPanel(tile.card.title, actions, close)
         }
-        is HomeTile.Vod -> FavouriteOptions(tile, vm, pid, onDismiss)
+        is HomeTile.Vod -> FavouriteOptions(tile, vm, pid, movable, onDismiss)
     }
 }
 
@@ -646,7 +657,7 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
  * The TV's home screen shows the same options for its card (see ItemOptionsActivity), so they need nothing of Home's.
  */
 @Composable
-internal fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
+private fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val series = p.seriesId
     val c = LocalContext.current.container
@@ -804,14 +815,14 @@ private fun episodeMore(
 
 /** A favourite film's or series' options: open it, favourites and Move, then what its page's More… offers. */
 @Composable
-private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, onDismiss: (removed: Boolean) -> Unit) {
+private fun FavouriteOptions(tile: HomeTile.Vod, vm: HomeViewModel, pid: Long, movable: Boolean, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val c = LocalContext.current.container
     // A card on these rows is a favourite.
     val base = vodActions(pid, tile.type, tile.card.id, favourite = true) { favourite ->
-        vm.setVodFavourite(tile.type, tile.card.id, favourite)
+        vm.setVodFavourite(pid, tile.type, tile.card.id, favourite)
         if (!favourite) onDismiss(true)
-    } + listOfNotNull(moveAction(vm.mover, tile.type, tile.card.id, close, VOD_ROW_LIMIT))
+    } + listOfNotNull(moveAction(vm.mover, tile.type, tile.card.id, close, VOD_ROW_LIMIT)?.takeIf { movable })
     val extras = rememberTitleExtras(c, pid, tile.type, tile.card.id)
     TitleOptions(c, pid, tile.card.id, tile.type == CAT_MOVIE, tile.card.title, extras, base, close)
 }

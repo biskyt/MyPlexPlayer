@@ -469,6 +469,21 @@ interface VodDao {
     @Query("$MOVIE_CARD $MOVIE_FAVOURITES $FAVOURITE_ORDER LIMIT :limit")
     fun observeMovieFavourites(pid: Long, limit: Int): Flow<List<VodCard>>
 
+    // One film's or series' card, as in the lists above and below: null if it is gone. As a favourite: null if it is not
+    // one (any more).
+
+    @Query("$MOVIE_CARD $MOVIE_FAVOURITES AND m.streamId = :id")
+    suspend fun movieFavourite(pid: Long, id: Long): VodCard?
+
+    @Query("$SERIES_CARD $SERIES_FAVOURITES AND s.seriesId = :id")
+    suspend fun seriesFavourite(pid: Long, id: Long): VodCard?
+
+    @Query("$MOVIE_CARD FROM movie WHERE playlistId = :pid AND streamId = :id")
+    suspend fun movieCard(pid: Long, id: Long): VodCard?
+
+    @Query("$SERIES_CARD FROM series WHERE playlistId = :pid AND seriesId = :id")
+    suspend fun seriesCard(pid: Long, id: Long): VodCard?
+
     /** Home's recently added films, newest first: not those watched ([finished] is [WatchProgressEntity.FINISHED_FRACTION]). */
     @Query(
         """$MOVIE_CARD FROM movie m WHERE playlistId = :pid AND NOT EXISTS (SELECT 1 FROM watch_progress p
