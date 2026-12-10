@@ -23,6 +23,7 @@ import com.biskyt.myplexplayer.testutil.plexChannel
 import com.biskyt.myplexplayer.testutil.settle
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
 import com.biskyt.myplexplayer.testutil.waitForText
+import com.biskyt.myplexplayer.ui.home.LauncherScreen
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -83,6 +84,24 @@ class LauncherOpenUiTest {
         opens(LauncherTarget(LauncherTarget.MOVIE_PAGE, pid, 11), Screen.Home, Screen.MovieDetails(pid, 11))
         val nav = checkNotNull(navigator())
         val leave = checkNotNull(nav.onLeave) { "AppRoot takes the app back to the launcher" }
+        var left = false
+        nav.onLeave = {
+            left = true
+            leave()
+        }
+        compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        compose.waitAdvancingClock(50) { left }
+        assertEquals(listOf<Screen>(Screen.Home), screens())
+    }
+
+    @Test
+    fun `a screen chosen in the launcher's options opens over Home, and Back goes back to the launcher`() {
+        app.container.launcherScreen.value = LauncherScreen(pid, Screen.MovieDetails(pid, 11))
+        compose.setContent { AppRoot() }
+        compose.waitAdvancingClock(50) { screens() == listOf(Screen.Home, Screen.MovieDetails(pid, 11)) }
+        assertEquals("taken", null, app.container.launcherScreen.value)
+        val nav = checkNotNull(navigator())
+        val leave = checkNotNull(nav.onLeave)
         var left = false
         nav.onLeave = {
             left = true

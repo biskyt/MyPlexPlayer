@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.28.0
+- MyTVLauncher can show a Continue watching card's options from its Play Next row.
+
 ## 1.27.3
 - Home screen posters and logos download again after the TV's clock goes back.
 
