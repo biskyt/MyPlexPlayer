@@ -22,7 +22,7 @@ import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.idleFrames
 import com.biskyt.myplexplayer.testutil.topRoot
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
-import com.biskyt.myplexplayer.testutil.waitForText
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -66,7 +66,8 @@ class RecordFromListsUiTest {
     private fun record() {
         compose.topRoot().performKeyInput { pressKey(Key.MediaRecord) }
         compose.idleFrames()
-        compose.waitForText("Record", stepMs = 50)
+        // Greyed out in its place until the recordings are read.
+        compose.waitForEnabled("Record")
         compose.onNode(hasText("Record") and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
         compose.waitAdvancingClock(50) { plex.rules.isNotEmpty() }
     }

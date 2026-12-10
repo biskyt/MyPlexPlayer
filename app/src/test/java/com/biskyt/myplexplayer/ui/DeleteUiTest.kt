@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isNotEnabled
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.test.core.app.ApplicationProvider
@@ -63,6 +64,8 @@ class DeleteUiTest {
         compose.waitForText(title, stepMs = 50)
         compose.onAllNodes(hasText(title) and hasClickAction())[0].performSemanticsAction(SemanticsActions.OnLongClick)
         compose.waitForText(shown, stepMs = 50)
+        // Greyed out in its place until the server answers (Delete, until it says it allows it): wait until it is not.
+        compose.waitAdvancingClock(stepMs = 50) { compose.onAllNodes(hasText(shown) and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun click(text: String) = compose.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)

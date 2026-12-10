@@ -21,6 +21,7 @@ import com.biskyt.myplexplayer.testutil.createUiComposeRule
 import com.biskyt.myplexplayer.testutil.focusedText
 import com.biskyt.myplexplayer.testutil.idleFrames
 import com.biskyt.myplexplayer.testutil.waitAdvancingClock
+import com.biskyt.myplexplayer.testutil.waitForEnabled
 import com.biskyt.myplexplayer.testutil.waitForText
 import com.biskyt.myplexplayer.ui.common.RecordingToasts
 import com.biskyt.myplexplayer.ui.theme.MyPlexTheme
@@ -72,7 +73,8 @@ class RecordUiTest {
     }
 
     private fun choose(text: String) {
-        compose.waitForText(text, stepMs = 50)
+        // Greyed out in its place until the recordings are read.
+        compose.waitForEnabled(text)
         compose.onNode(hasText(text) and hasClickAction()).performSemanticsAction(SemanticsActions.OnClick)
     }
 

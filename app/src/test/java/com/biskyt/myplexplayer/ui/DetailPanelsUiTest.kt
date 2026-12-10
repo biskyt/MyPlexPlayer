@@ -97,7 +97,7 @@ class DetailPanelsUiTest {
 
     /** More…'s options are all there, in the board's order (the panel is open). */
     private fun moreListed() {
-        compose.waitForText("Delete…", stepMs = 50)
+        compose.waitForEnabled("Delete…")
         val tops = more.map { label -> compose.onNode(hasText(label)).getBoundsInRoot().top.value }
         assertEquals("in the board's order: $tops", tops.sorted(), tops)
         assertTrue("with the help line under Technical info", shown("File, video, audio and subtitles"))
