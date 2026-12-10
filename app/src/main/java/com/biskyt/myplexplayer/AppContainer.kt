@@ -53,6 +53,7 @@ import com.biskyt.myplexplayer.launcher.LauncherWriter
 import com.biskyt.myplexplayer.launcher.TvLauncher
 import com.biskyt.myplexplayer.player.PlaybackEngine
 import com.biskyt.myplexplayer.ui.common.UpdateStatus
+import com.biskyt.myplexplayer.ui.home.LauncherScreen
 import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -164,6 +165,9 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
 
     /** A card on the TV's home screen opened the app, until it's shown (see AppRoot). */
     val launcherTarget = MutableStateFlow<LauncherTarget?>(null)
+
+    /** A screen that the launcher's options of a card chose (see ItemOptionsActivity), until AppRoot opens it. */
+    val launcherScreen = MutableStateFlow<LauncherScreen?>(null)
 
     /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
     val openGuide = MutableStateFlow(false)

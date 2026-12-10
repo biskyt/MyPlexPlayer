@@ -138,6 +138,14 @@ fun AppRoot() {
         // A card on the TV's home screen: its film, episode or channel plays over Home, or its page or list opens, if it
         // still may (see LauncherSync).
         LaunchedEffect(nav) { container.launcherTarget.filterNotNull().collect { openFromLauncher(container, nav, it) } }
+        // A screen that the launcher's options of a card chose (see ItemOptionsActivity): as the card's own.
+        LaunchedEffect(nav) {
+            container.launcherScreen.filterNotNull().collect {
+                container.launcherScreen.value = null
+                showPlaylist(container, it.playlistId)
+                nav.openCard(it.screen)
+            }
+        }
         // Another app asks for the TV guide (see MainActivity): it opens over Home, as the remote's Guide button does there.
         LaunchedEffect(nav) { container.openGuide.filter { it }.collect { openGuideForApp(container, nav) } }
         val activity = LocalActivity.current
@@ -212,7 +220,10 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
     }
     // Not when opened with a backup file, from a card on the TV's home screen or for the TV guide: that's what to show
     // (see MainActivity).
-    val opened = container.openedFile.value != null || container.launcherTarget.value != null || container.openGuide.value
+    val opened = container.openedFile.value != null ||
+        container.launcherTarget.value != null ||
+        container.launcherScreen.value != null ||
+        container.openGuide.value
     if (s.startOnLastChannel &&
         !opened &&
         s.lastChannelId != 0L &&
@@ -240,12 +251,7 @@ private suspend fun openGuideForApp(container: AppContainer, nav: Navigator) {
 private suspend fun openFromLauncher(container: AppContainer, nav: Navigator, t: LauncherTarget) {
     container.launcherTarget.value = null
     if (!container.launcherSync.allows(t)) return
-    // Another server: it is the one in use, with its update if it is due, or else a look at its play state, as when
-    // the app comes to the front (see MainActivity.onStart). In the background: the card plays at once.
-    if (container.settings.current().activePlaylistId != t.playlistId) {
-        container.settings.update { it.copy(activePlaylistId = t.playlistId) }
-        container.appScope.launch { container.sync.refreshPlayState(t.playlistId, syncIfDue = true) }
-    }
+    showPlaylist(container, t.playlistId)
     when (t.kind) {
         // A row's own link: its list, newest first, or the favourites. The app's own screen, as before.
         LauncherTarget.FAVOURITES -> nav.reset(Screen.Live(ChannelFilter.Favourites))
@@ -258,6 +264,17 @@ private suspend fun openFromLauncher(container: AppContainer, nav: Navigator, t:
         LauncherTarget.MOVIE_PAGE -> nav.openCard(vodDetails(t.playlistId, CAT_MOVIE, t.itemId))
         LauncherTarget.SERIES_PAGE -> nav.openCard(vodDetails(t.playlistId, CAT_SERIES, t.itemId))
         VOD_MOVIE, VOD_EPISODE -> nav.openCard(Screen.VodPlayer(t.playlistId, t.itemId, t.seriesId, continueSeries = true))
+    }
+}
+
+/**
+ * Server [pid], for a card on the TV's home screen: the one in use, with its update if it is due, or else a look at its
+ * play state, as when the app comes to the front (see MainActivity.onStart). In the background: the card opens at once.
+ */
+private suspend fun showPlaylist(container: AppContainer, pid: Long) {
+    if (container.settings.current().activePlaylistId != pid) {
+        container.settings.update { it.copy(activePlaylistId = pid) }
+        container.appScope.launch { container.sync.refreshPlayState(pid, syncIfDue = true) }
     }
 }
 

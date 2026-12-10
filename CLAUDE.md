@@ -582,6 +582,18 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     downloads again.
   - In 1.27.3: 1.56.3 (`b1996e1`; merge `42b4250`). A cached error page dated in the future (the TV's clock was put
     back) is also removed, so the picture downloads again. `LauncherImages.kt` is as MyTVPlayer has it.
+  - In 1.28.0: 1.58.0 (`083a071`; merge `2dadb06`). A launcher (MyTVLauncher) shows a Play Next card's Continue
+    watching options (the owner, 2026-12-10).
+    - Taken as MyTVPlayer has them: `ItemOptionsActivity` (action `<applicationId>.action.ITEM_OPTIONS`, extra `key`,
+      `Theme.MyPlexPlayer.Options`), `ui/home/LauncherOptions.kt`, `AppContainer.launcherScreen`,
+      `LauncherSync.carryOn`, `cardKey` and `cardTarget`. The key is the same here: `playlistId:kind:itemId`.
+    - AppRoot opens the chosen screen with `openCard`. `showPlaylist` keeps this app's look at the play state (not
+      `sync.switchTo`).
+    - `CarryOnOptions` needs nothing of Home's: it does its server work in the app's scope (`AppContainer.answer`).
+      `HomeViewModel`'s `forget`, `setWatched`, `deleteMovie` and `deleteEpisode` are deleted.
+    - Its Toast fixes do not apply: these options post notices here. `ItemOptionsUiTest` is on FakePlex.
+  - 1.57.0 (short channel names, `ShortChannelNames`) does not apply. Each server has one Live TV category, and Plex
+    names the channels, so no category name starts a channel's name.
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
     bar already seeks within its window, also forward to live after a pause. 1.55.0 (merge `33bb8fe`, "downloading"
     in the update status) does not apply either: a Plex update has no single list download.

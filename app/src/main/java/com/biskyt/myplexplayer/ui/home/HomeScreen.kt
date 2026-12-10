@@ -116,6 +116,7 @@ import com.biskyt.myplexplayer.ui.vod.episodeOwnActions
 import com.biskyt.myplexplayer.ui.vod.filmOwnActions
 import com.biskyt.myplexplayer.ui.vod.rememberTitleExtras
 import com.biskyt.myplexplayer.ui.vod.titleExtraActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -126,6 +127,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How many favourite movies, and series, Home shows. */
@@ -228,24 +230,6 @@ class HomeViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun removeRecent(ch: ChannelEntity) = viewModelScope.launch { c.channels.removeRecent(ch.playlistId, ch.streamId) }
-
-    fun forget(p: WatchProgressEntity) = viewModelScope.launch { c.vod.forgetProgress(p) }
-
-    // Marks it on the server. If the server refuses or is out of reach, a notice says so (see VodRepository).
-    // [done] gets whether the server took the mark, on the main thread.
-    fun setWatched(playlistId: Long, id: Long, series: Long?, watched: Boolean, done: (Boolean) -> Unit) {
-        viewModelScope.launch { done(c.vod.setWatched(playlistId, id, series, watched)) }
-    }
-
-    // Deletes on the server (it asked first). If the server refuses or is out of reach, a notice says so.
-    // [done] gets whether the title went, on the main thread.
-    fun deleteMovie(playlistId: Long, id: Long, done: (Boolean) -> Unit) {
-        viewModelScope.launch { done(c.vod.deleteMovie(playlistId, id)) }
-    }
-
-    fun deleteEpisode(playlistId: Long, series: Long, id: Long, done: (Boolean) -> Unit) {
-        viewModelScope.launch { done(c.vod.deleteEpisode(playlistId, series, id) != VodRepository.EpisodeDeleted.NOTHING) }
-    }
 
     val nowNext = guideNowNext(viewModelScope, c) { playlistId.value }
 
@@ -644,7 +628,7 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
             }
             ItemActionsPanel(ch.name, actions, close)
         }
-        is HomeTile.CarryOn -> CarryOnOptions(tile.p, vm, onDismiss)
+        is HomeTile.CarryOn -> CarryOnOptions(tile.p, onDismiss)
         is HomeTile.New -> {
             val favourite = tile.card.id in vm.favouriteSets.of(tile.type).collectIds()
             val actions = vodActions(pid, tile.type, tile.card.id, favourite) { vm.setVodFavourite(tile.type, tile.card.id, it) }
@@ -659,9 +643,10 @@ internal fun TileOptions(tile: HomeTile, vm: HomeViewModel, pid: Long, onDismiss
  * (a series' All episodes), then what its page's More… offers for it, once the server answers. For a film: Watched,
  * favourites, the trailer, Cast and crew, More like this… and Delete. For an episode (the one that Play plays, as its
  * description tells of it): its own options (description, cast and crew, Watched, Delete), then the show's.
+ * The TV's home screen shows the same options for its card (see ItemOptionsActivity), so they need nothing of Home's.
  */
 @Composable
-private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss: (removed: Boolean) -> Unit) {
+internal fun CarryOnOptions(p: WatchProgressEntity, onDismiss: (removed: Boolean) -> Unit) {
     val close = { onDismiss(false) }
     val series = p.seriesId
     val c = LocalContext.current.container
@@ -676,7 +661,7 @@ private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss:
             stringResource(R.string.home_remove_carry_on),
             stringResource(if (series == null) R.string.home_forget_movie else R.string.home_forget_series)
         ) {
-            vm.forget(p)
+            c.appScope.launch { c.vod.forgetProgress(p) }
             onDismiss(true)
         },
         if (series == null) {
@@ -687,9 +672,9 @@ private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss:
     )
     TitleOptions(c, p.playlistId, series ?: p.itemId, film = series == null, p.title, extras, card, close) { open ->
         if (series == null) {
-            filmMore(p, vm, extras, canDelete, open, onDismiss)
+            filmMore(p, extras, canDelete, open, onDismiss)
         } else {
-            episodeMore(p, series, vm, extras, canDelete, open, onDismiss)
+            episodeMore(p, series, extras, canDelete, open, onDismiss)
         }
     }
 }
@@ -704,7 +689,6 @@ private fun CarryOnOptions(p: WatchProgressEntity, vm: HomeViewModel, onDismiss:
 @Suppress("LongParameterList") // the card and what its options need
 private fun filmMore(
     p: WatchProgressEntity,
-    vm: HomeViewModel,
     extras: TitleExtras?,
     canDelete: Boolean,
     open: (TitlePanel) -> Unit,
@@ -715,16 +699,27 @@ private fun filmMore(
     return filmOwnActions(
         p.title,
         watched = false,
-        setWatched = { watched -> vm.setWatched(p.playlistId, p.itemId, series = null, watched, onAnswer) },
+        setWatched = { watched -> c.answer({ vod.setWatched(p.playlistId, p.itemId, null, watched) }, onAnswer) },
         rememberVodFavourite(c, p.playlistId, CAT_MOVIE, p.itemId),
-        { vm.setVodFavourite(CAT_MOVIE, p.itemId, it) },
+        { c.appScope.launch { c.vod.setFavourite(p.playlistId, CAT_MOVIE, p.itemId, it) } },
         titleExtraActions(c, p.playlistId, p.itemId, film = true, p.title, extras, open),
         delete = if (canDelete) {
-            { vm.deleteMovie(p.playlistId, p.itemId, onAnswer) }
+            { c.answer({ vod.deleteMovie(p.playlistId, p.itemId) }, onAnswer) }
         } else {
             null
         }
     )
+}
+
+/**
+ * Runs [work] in the app's scope, which outlives the options (on Home or over the launcher), and gives its answer to
+ * [done] on the main thread. The server's refusal or no answer posts a notice (see VodRepository).
+ */
+private fun AppContainer.answer(work: suspend AppContainer.() -> Boolean, done: (Boolean) -> Unit) {
+    appScope.launch {
+        val ok = work()
+        withContext(Dispatchers.Main) { done(ok) }
+    }
 }
 
 /** Whether film or series [id] ([type] CAT_MOVIE or CAT_SERIES) on [playlistId] is a favourite: null until read. */
@@ -746,7 +741,6 @@ private fun rememberVodFavourite(c: AppContainer, playlistId: Long, type: String
 private fun episodeMore(
     p: WatchProgressEntity,
     series: Long,
-    vm: HomeViewModel,
     extras: TitleExtras?,
     canDelete: Boolean,
     open: (TitlePanel) -> Unit,
@@ -764,10 +758,14 @@ private fun episodeMore(
 
     // A change to another episode (the next one, after one watched) leaves the card on the row.
     fun setWatched(id: Long): (Boolean) -> Unit = { watched ->
-        vm.setWatched(p.playlistId, id, series, watched) { onAnswer(it && id == p.itemId) }
+        c.answer({ vod.setWatched(p.playlistId, id, series, watched) }) { onAnswer(it && id == p.itemId) }
     }
     fun delete(id: Long): (() -> Unit)? = if (canDelete) {
-        { vm.deleteEpisode(p.playlistId, series, id) { onAnswer(it && id == p.itemId) } }
+        {
+            c.answer({ vod.deleteEpisode(p.playlistId, series, id) != VodRepository.EpisodeDeleted.NOTHING }) {
+                onAnswer(it && id == p.itemId)
+            }
+        }
     } else {
         null
     }
@@ -796,7 +794,11 @@ private fun episodeMore(
     val favourite = rememberVodFavourite(c, p.playlistId, CAT_SERIES, series)
     // The owner, 2026-11-25: the card can delete its episode, but not the series or its watched episodes.
     val show = titleExtraActions(c, p.playlistId, series, film = false, p.title, extras, open) +
-        listOfNotNull(favourite?.let { f -> favouriteAction(f) { vm.setVodFavourite(CAT_SERIES, series, it) } })
+        listOfNotNull(
+            favourite?.let { f ->
+                favouriteAction(f) { c.appScope.launch { c.vod.setFavourite(p.playlistId, CAT_SERIES, series, it) } }
+            }
+        )
     return episodeAndShowActions(own, show)
 }
 
