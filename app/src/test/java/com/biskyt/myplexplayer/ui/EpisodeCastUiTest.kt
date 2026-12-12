@@ -254,6 +254,8 @@ class EpisodeCastUiTest {
         compose.waitAdvancingClock(stepMs = 50) { vm.menuActions().count { it.label == "Cast and crew" } == 2 }
         compose.runOnIdle { vm.sheet = PlaybackViewModel.Sheet.MORE }
         compose.waitForText("THIS EPISODE", stepMs = 50)
+        // Greyed out in its place until the description is read.
+        compose.waitForEnabled("Episode description")
         clickFirst("Episode description")
         lines.forEach { compose.waitForText(it, stepMs = 50) }
     }
