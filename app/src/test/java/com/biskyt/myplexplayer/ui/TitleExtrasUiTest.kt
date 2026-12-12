@@ -171,6 +171,8 @@ class TitleExtrasUiTest {
         // The owner, 2026-11-25: Home's card does not delete the series or its watched episodes.
         assertTrue(compose.onAllNodes(hasText("Delete watched episodes")).fetchSemanticsNodes().isEmpty())
         assertTrue(compose.onAllNodes(hasText("Delete the series…")).fetchSemanticsNodes().isEmpty())
+        // Greyed out in its place until the server lists the episodes.
+        compose.waitForEnabled("Mark as watched")
         choose("Mark as watched")
         compose.waitAdvancingClock(stepMs = 50) { "624" in plex.watched }
     }
@@ -231,6 +233,8 @@ class TitleExtrasUiTest {
         waitFor("Mark as watched")
         waitFor("Mark as unwatched")
         plex.libraryUp = true
+        // Greyed out in its place until the server lists the episodes.
+        compose.waitForEnabled("Mark as watched")
         choose("Mark as watched")
         compose.waitAdvancingClock(stepMs = 50) { "624" in plex.watched }
     }

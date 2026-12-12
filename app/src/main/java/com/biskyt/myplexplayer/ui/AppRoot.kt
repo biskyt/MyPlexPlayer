@@ -94,7 +94,6 @@ import com.biskyt.myplexplayer.ui.vod.SeriesDetailsScreen
 import com.biskyt.myplexplayer.ui.vod.TmdbTitleScreen
 import com.biskyt.myplexplayer.ui.vod.VodBrowseScreen
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -146,8 +145,9 @@ fun AppRoot() {
                 nav.openCard(it.screen)
             }
         }
-        // Another app asks for the TV guide (see MainActivity): it opens over Home, as the remote's Guide button does there.
-        LaunchedEffect(nav) { container.openGuide.filter { it }.collect { openGuideForApp(container, nav) } }
+        // Another app asks for the TV guide or Search (see MainActivity): it opens over Home, as the remote's Guide button
+        // or the bar's search button does there.
+        LaunchedEffect(nav) { container.openEntry.filterNotNull().collect { openEntryForApp(container, nav, it) } }
         val activity = LocalActivity.current
         // Closing what a card on the TV's home screen opened goes back there (see openFromLauncher). The app stays in
         // memory, as when the TV's Home button is pressed.
@@ -218,12 +218,12 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
         // Movies and series not loaded yet (e.g. just updated from a version without them).
         !container.vod.hasTitles(playlist.id) -> container.sync.refreshVod(playlist.id)
     }
-    // Not when opened with a backup file, from a card on the TV's home screen or for the TV guide: that's what to show
-    // (see MainActivity).
+    // Not when opened with a backup file, from a card on the TV's home screen, or for the TV guide or Search: that's what
+    // to show (see MainActivity).
     val opened = container.openedFile.value != null ||
         container.launcherTarget.value != null ||
         container.launcherScreen.value != null ||
-        container.openGuide.value
+        container.openEntry.value != null
     if (s.startOnLastChannel &&
         !opened &&
         s.lastChannelId != 0L &&
@@ -235,16 +235,17 @@ private suspend fun firstScreen(container: AppContainer, s: Settings, safeStart:
 }
 
 /**
- * Opens the TV guide over Home for another app (see MainActivity). If the server has no Live TV, only Home opens. The
- * app reads this from the database, because [AppContainer.liveTvShown] is true until the database answers.
+ * Opens [screen] (the TV guide or Search) over Home for another app (see MainActivity). For the guide, if the server has
+ * no Live TV, only Home opens. The app reads this from the database, because [AppContainer.liveTvShown] is true until the
+ * database answers.
  */
-private suspend fun openGuideForApp(container: AppContainer, nav: Navigator) {
-    container.openGuide.value = false
+private suspend fun openEntryForApp(container: AppContainer, nav: Navigator, screen: Screen) {
+    container.openEntry.value = null
     val pid = container.settings.current().activePlaylistId
     if (container.playlists.get(pid) == null) return
     // As a card on the TV's home screen: Back goes back to the launcher.
-    val liveTv = container.playlists.observeHasLiveTv(pid).first()
-    if (guideButtonOpensGuide(Screen.Home, liveTv)) nav.openCard(GUIDE) else nav.reset(Screen.Home)
+    val opens = screen != GUIDE || guideButtonOpensGuide(Screen.Home, container.playlists.observeHasLiveTv(pid).first())
+    if (opens) nav.openCard(screen) else nav.reset(Screen.Home)
 }
 
 /** Opens [t], a card on the TV's home screen, in its playlist; nothing if it may no longer open (see LauncherSync.allows). */
@@ -293,8 +294,8 @@ private fun Navigator.openCard(screen: Screen) {
 private fun Modifier.guideButton(nav: Navigator, hasPlaylist: Boolean, liveTv: StateFlow<Boolean>) =
     onGuideKey({ hasPlaylist && guideButtonOpensGuide(nav.current.screen, liveTv.value) }) { nav.push(GUIDE) }
 
-/** The TV guide, opened on top (Back returns to what was there). */
-private val GUIDE = Screen.Live(guide = true)
+/** The TV guide, opened on top (Back returns to what was there), also by another app (see MainActivity). */
+internal val GUIDE = Screen.Live(guide = true)
 
 /**
  * Not while watching something (leaving would stop it), during set-up, or on the live screen (which switches between

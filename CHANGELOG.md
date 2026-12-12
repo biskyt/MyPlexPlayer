@@ -2,6 +2,9 @@
 
 Each version's section becomes its GitHub release notes, so it is written for the people using the app.
 
+## 1.29.2
+- MyTVLauncher can open the app's Search.
+
 ## 1.29.1
 - Options menus no longer move after they open.
 - An option waiting for the server is greyed out until it answers.

@@ -23754,7 +23754,7 @@ HSPLcom/biskyt/myplexplayer/MainActivity$$ExternalSyntheticLambda0;->invoke()Lja
 Lcom/biskyt/myplexplayer/MainActivity$Companion;
 HSPLcom/biskyt/myplexplayer/MainActivity$Companion;-><init>()V
 HSPLcom/biskyt/myplexplayer/MainActivity$Companion;-><init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V
-HSPLcom/biskyt/myplexplayer/MainActivity$Companion;->asksForGuide(Landroid/content/Context;Landroid/content/Intent;)Z
+HSPLcom/biskyt/myplexplayer/MainActivity$Companion;->entryScreen(Landroid/content/Context;Landroid/content/Intent;)Lcom/biskyt/myplexplayer/ui/Screen;
 Lcom/biskyt/myplexplayer/MainActivity$onStart$1;
 HSPLcom/biskyt/myplexplayer/MainActivity$onStart$1;-><init>(Lcom/biskyt/myplexplayer/AppContainer;ZLkotlin/coroutines/Continuation;)V
 HSPLcom/biskyt/myplexplayer/MainActivity$onStart$1;->create(Ljava/lang/Object;Lkotlin/coroutines/Continuation;)Lkotlin/coroutines/Continuation;
