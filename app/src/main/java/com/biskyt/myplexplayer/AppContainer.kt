@@ -52,6 +52,7 @@ import com.biskyt.myplexplayer.launcher.LauncherHost
 import com.biskyt.myplexplayer.launcher.LauncherWriter
 import com.biskyt.myplexplayer.launcher.TvLauncher
 import com.biskyt.myplexplayer.player.PlaybackEngine
+import com.biskyt.myplexplayer.ui.Screen
 import com.biskyt.myplexplayer.ui.common.UpdateStatus
 import com.biskyt.myplexplayer.ui.home.LauncherScreen
 import java.io.File
@@ -169,8 +170,8 @@ class AppContainer(context: Context, launcherWriter: LauncherWriter = TvLauncher
     /** A screen that the launcher's options of a card chose (see ItemOptionsActivity), until AppRoot opens it. */
     val launcherScreen = MutableStateFlow<LauncherScreen?>(null)
 
-    /** The TV guide, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
-    val openGuide = MutableStateFlow(false)
+    /** The TV guide or Search, asked for by another app (see MainActivity): AppRoot opens it, then sets this back. */
+    val openEntry = MutableStateFlow<Screen?>(null)
 
     /** Whether the user added a TMDB key (Settings › TMDB): null until the settings are read. */
     val tmdbOn: StateFlow<Boolean?> = tmdb.on.stateIn(appScope, SharingStarted.Eagerly, null)

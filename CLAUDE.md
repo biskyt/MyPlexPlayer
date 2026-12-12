@@ -601,6 +601,13 @@ touch. It's written in Kotlin with Compose for TV, Media3/ExoPlayer and Room.
     - This app's own: the recently added rows' cards have the same keys as the favourite rows' cards. So a film or
       series that is not a favourite gets a recently added card's options (`HomeTile.New`, from `VodRepository.card`).
     - Left out: its `hide` (no Hide here) and TestApp's `awaitStopped` (`stopAppWork` here waits for the app's work).
+  - In 1.29.2: 1.60.0 (`f3c8715`; merge `691b035`), at the owner's request (2026-12-12). Another app (MyTVLauncher)
+    opens Search through the `.Search` entry (action `<applicationId>.action.SEARCH`), as it opens the TV guide.
+    - Taken as MyTVPlayer has them: `MainActivity.entryScreen` and `ENTRIES` (in place of `asksForGuide`),
+      `AppContainer.openEntry` (in place of `openGuide`), the public `GUIDE` in AppRoot.kt and `LauncherOpenUiTest`'s
+      `entryOpens`.
+    - This app's own: `openEntryForApp` (was `openGuideForApp`) still opens Home in place of the guide when the server
+      has no Live TV.
   - 1.57.0 (short channel names, `ShortChannelNames`) does not apply. Each server has one Live TV category, and Plex
     names the channels, so no category name starts a channel's name.
   - 1.54.0 (merge `adc7ac3`, skip forward in paused live TV) does not apply. Plex Live TV is HLS here, and the play
